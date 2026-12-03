@@ -53,6 +53,12 @@ def unb64(value):
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
 
+def default_key_file(parent):
+    # Existing 1.1.0 wallets keep their key; never create a replacement elsewhere.
+    legacy = Path(parent) / "wallet.key"
+    return legacy if os.path.lexists(legacy) else Path(parent) / "wallet-secrets" / "wallet.key"
+
+
 def private_write(path, data):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -99,18 +105,25 @@ class WalletManager:
         self.lock = threading.RLock()
         self.proc = None
         self.closed = False
-        self.db = sqlite3.connect(str(self.root / "wallet.sqlite3"), check_same_thread=False, isolation_level=None)
-        self.db.row_factory = sqlite3.Row
-        os.chmod(self.root / "wallet.sqlite3", 0o600)
-        self.db.executescript("""
-            PRAGMA journal_mode=WAL;
-            PRAGMA synchronous=FULL;
-            CREATE TABLE IF NOT EXISTS vault(id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL);
-            CREATE TABLE IF NOT EXISTS intents(id TEXT PRIMARY KEY, action TEXT, payload BLOB, status TEXT,
-                created INTEGER, expires INTEGER, txid TEXT DEFAULT '');
-            UPDATE intents SET status='unknown' WHERE action='send' AND status='executing';
-            UPDATE intents SET status='failed' WHERE status IN ('executing','verifying');
-        """)
+        self.db = None
+        try:
+            self.db = sqlite3.connect(str(self.root / "wallet.sqlite3"), check_same_thread=False, isolation_level=None)
+            self.db.row_factory = sqlite3.Row
+            os.chmod(self.root / "wallet.sqlite3", 0o600)
+            self.db.executescript("""
+                PRAGMA journal_mode=WAL;
+                PRAGMA synchronous=FULL;
+                CREATE TABLE IF NOT EXISTS vault(id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS intents(id TEXT PRIMARY KEY, action TEXT, payload BLOB, status TEXT,
+                    created INTEGER, expires INTEGER, txid TEXT DEFAULT '');
+                UPDATE intents SET status='unknown' WHERE action='send' AND status='executing';
+                UPDATE intents SET status='failed' WHERE status IN ('executing','verifying');
+            """)
+        except Exception:
+            if self.db is not None:
+                self.db.close()
+            os.close(self.guard)
+            raise
 
     def _key(self):
         if not self.key_file.exists():

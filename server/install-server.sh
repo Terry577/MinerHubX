@@ -58,6 +58,19 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
+# Keep existing deployment sandboxing. Only the two wallet storage directories
+# need writes; application code and the rest of /opt can remain read-only.
+SERVICE_USER="$(systemctl show minerhub-server -p User --value)"
+SERVICE_USER="${SERVICE_USER:-root}"
+SERVICE_GROUP="$(systemctl show minerhub-server -p Group --value)"
+SERVICE_GROUP="${SERVICE_GROUP:-$(id -gn "$SERVICE_USER")}"
+install -d -m 0700 -o "$SERVICE_USER" -g "$SERVICE_GROUP" "$DST/wallet-data" "$DST/wallet-secrets"
+mkdir -p /etc/systemd/system/minerhub-server.service.d
+cat > /etc/systemd/system/minerhub-server.service.d/30-wallet-storage.conf <<EOF
+[Service]
+ReadWritePaths=$DST/wallet-data $DST/wallet-secrets
+EOF
+systemctl daemon-reload
 systemctl enable minerhub-server >/dev/null 2>&1
 systemctl restart minerhub-server
 sleep 1

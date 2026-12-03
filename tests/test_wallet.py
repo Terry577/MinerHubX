@@ -1,5 +1,6 @@
 """Offline wallet boundary tests. Oyster RPC is simulated; no coins or network used."""
 import hashlib
+import errno
 import importlib.util
 import json
 import os
@@ -18,7 +19,7 @@ import cbor2
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 import webauthn
-from wallet_service import WalletManager, WalletError, b64, unb64, money
+from wallet_service import WalletManager, WalletError, b64, unb64, money, default_key_file
 
 
 class FakeWallet(WalletManager):
@@ -123,6 +124,68 @@ class WalletTests(unittest.TestCase):
         for value in (1.1, "NaN", "Infinity", "1e-8", "-1", "0", "0.000000001", "01", ""):
             with self.subTest(value=value), self.assertRaises(WalletError):
                 money(value)
+
+    def test_default_key_location_preserves_existing_legacy_key(self):
+        root = Path(self.temp.name) / "deployment"
+        root.mkdir()
+        self.assertEqual(default_key_file(root), root / "wallet-secrets" / "wallet.key")
+        legacy = root / "wallet.key"
+        original = secrets.token_bytes(32)
+        legacy.write_bytes(original)
+        self.assertEqual(default_key_file(root), legacy)
+        self.assertEqual(legacy.read_bytes(), original)
+        self.assertFalse((root / "wallet-secrets").exists())
+        legacy.unlink()
+        legacy.symlink_to(root / "missing-key")
+        # A broken legacy link must fail closed, not select a new master key.
+        self.assertEqual(default_key_file(root), legacy)
+
+    def test_failed_database_initialization_releases_directory_lock(self):
+        import sqlite3
+        root = Path(self.temp.name) / "retry"
+        args = (root / "wallet-data", root / "wallet-secrets" / "wallet.key", root / "oyster")
+        with patch("wallet_service.sqlite3.connect", side_effect=sqlite3.OperationalError("read only")):
+            with self.assertRaises(sqlite3.OperationalError):
+                WalletManager(*args)
+        retry = WalletManager(*args)
+        try:
+            self.assertFalse(retry.status()["configured"])
+        finally:
+            retry.close()
+
+    def test_read_only_storage_returns_actionable_http_error_and_can_retry(self):
+        source = Path(__file__).resolve().parents[1] / "server" / "server.py"
+        spec = importlib.util.spec_from_file_location("wallet_storage_server", source)
+        server = importlib.util.module_from_spec(spec)
+        with patch.dict(os.environ, {"MINERHUB_DATA": str(Path(self.temp.name) / "storage-panel" / "data")}):
+            spec.loader.exec_module(server)
+        server.init_db(quiet=True)
+        server.sset("public_url", self.context["origin"])
+        token = server.make_session()
+        httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        req = urllib.request.Request("http://127.0.0.1:%d/api/wallet/status" % httpd.server_port,
+                                     headers={"Cookie": "mh_session=" + token})
+        try:
+            with patch("wallet_service.WalletManager", side_effect=OSError(errno.EROFS, "Read-only file system", "/private-detail")):
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(req)
+                self.assertEqual(error.exception.code, 400)
+                data = json.load(error.exception)
+                self.assertIn("install-server.sh", data["error"])
+                self.assertNotIn("private-detail", data["error"])
+            # A failed attempt does not retain a broken manager or lock.
+            with urllib.request.urlopen(req) as response:
+                data = json.load(response)
+            self.assertTrue(data["ok"])
+            self.assertFalse(data["configured"])
+            self.assertEqual(server.WALLET_MANAGER.key_file.parent.name, "wallet-secrets")
+        finally:
+            httpd.shutdown(); httpd.server_close(); thread.join()
+            if server.WALLET_MANAGER:
+                server.WALLET_MANAGER.close()
+            server.DB.close()
 
     def test_seed_is_encrypted_before_creation_and_never_in_status(self):
         ident, record = self.prepare("create", network="mainnet")

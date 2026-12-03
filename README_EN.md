@@ -119,7 +119,7 @@ Installed files:
 | `/opt/minerhub-server/server.py`, `static/` | Dashboard program |
 | `/opt/minerhub-server/data/minerhub.db` | Dashboard data only; wallet material requires a separate backup |
 | `/opt/minerhub-server/wallet-data/` | Wallet database, encrypted recovery material, Oyster data, and operation journal |
-| `/opt/minerhub-server/wallet.key` | Separate wallet encryption key, mode 0600; preserve securely with wallet backups |
+| `/opt/minerhub-server/wallet-secrets/wallet.key` | Separate wallet encryption key, mode 0600; preserve securely with wallet backups. Existing 1.1.0 keys stay at their original path |
 | systemd service `minerhub-server` | Starts on boot; logs via `journalctl -u minerhub-server -f` |
 
 Maintenance:
@@ -230,6 +230,8 @@ Switch between light and dark mode from the top-right button or login screen. Yo
 ### Temporary PRL wallet (1.1.0)
 
 > Use this wallet for temporary PRL storage only. Transfer funds out promptly; long-term storage is not recommended.
+
+**1.1.1 fixes wallet status failures with systemd filesystem isolation.** Rerun the installer: it creates private `wallet-data/` and `wallet-secrets/` directories owned by the effective service user, and adds only those paths to `ReadWritePaths` in `30-wallet-storage.conf`. Existing deployment isolation is preserved. New master keys use `wallet-secrets/wallet.key`; existing 1.1.0 keys remain at the original path and are never moved or replaced. Custom wallet paths require corresponding service-user permissions and systemd write allowances.
 
 Rerun `sudo bash server/install-server.sh` after upgrading. The installer installs dependencies and a SHA-256-pinned official **Oyster v1.5.8** binary; installation does not create a wallet or transfer funds. Existing custom dashboard ports are preserved. Configure an HTTPS public URL, bind a login Passkey, and open **PRL Wallet** to create or import a wallet. New wallets use 24 English BIP39 words; valid 12/15/18/21/24-word English phrases can be imported. This supports Oyster's default account without an additional BIP39 passphrase. Imports scan from the beginning; wait for synchronization before sending.
 

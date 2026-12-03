@@ -118,7 +118,7 @@ sudo bash install-server.sh
 | `/opt/minerhub-server/server.py`、`static/` | 面板程序 |
 | `/opt/minerhub-server/data/minerhub.db` | 面板数据（SQLite），不包含钱包密钥；钱包需另行备份 |
 | `/opt/minerhub-server/wallet-data/` | 独立钱包数据库、加密助记词、Oyster 钱包及交易操作记录 |
-| `/opt/minerhub-server/wallet.key` | 独立钱包加密主密钥，0600 权限，必须与钱包数据一起妥善备份 |
+| `/opt/minerhub-server/wallet-secrets/wallet.key` | 独立钱包加密主密钥，0600 权限，必须与钱包数据一起妥善备份；已有 1.1.0 的 `wallet.key` 保留原位置 |
 | systemd 服务 `minerhub-server` | 开机自启，`journalctl -u minerhub-server -f` 查看日志 |
 
 常用维护命令：
@@ -229,6 +229,8 @@ curl -fsSL http://面板地址:8800/dl/install-agent.sh | sudo bash -s -- http:/
 ### PRL 临时钱包（1.1.0）
 
 > 本钱包仅建议临时存放 PRL，请及时转出，不建议长期存放。
+
+**1.1.1 修复钱包页“服务器处理请求失败”：** 启用 `ProtectSystem=strict` 的部署需要额外允许钱包存储目录写入。拉取代码后重新运行 `sudo bash server/install-server.sh`，脚本会按现有服务用户创建 0700 的 `wallet-data/` 和 `wallet-secrets/`，通过独立的 `30-wallet-storage.conf` 仅开放这两个目录，保留已有服务隔离配置。新钱包主密钥存入 `wallet-secrets/wallet.key`；已有根目录 `wallet.key` 继续使用，不移动、不替换。使用自定义钱包路径时，请自行为对应目录配置服务用户权限与 `ReadWritePaths`。
 
 1. 拉取代码后重新运行 `sudo bash server/install-server.sh`。安装脚本安装 Python 依赖，并下载固定版本 **Oyster v1.5.8**，核对内置 SHA-256 后安装；安装本身不会创建钱包或转账。已有自定义端口会保留，也可显式传入端口。
 2. 配置 HTTPS 域名及【设置 → 面板对外地址】，绑定登录 Passkey，然后打开【PRL 钱包】创建或导入钱包。生成 24 个英文 BIP39 单词，支持导入有效的 12 / 15 / 18 / 21 / 24 词英文助记词；兼容官方 Oyster 默认账户，不支持额外 BIP39 口令。

@@ -3,6 +3,7 @@ __pycache__/
 venv/
 .venv/
 wallet-data/
+wallet-secrets/
 wallet.key
 wallet.key.*
 server/bin/

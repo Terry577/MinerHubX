@@ -29,7 +29,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("MINERHUB_DATA", os.path.join(BASE, "data"))
 STATIC_DIR = os.path.join(BASE, "static")
@@ -55,13 +55,16 @@ def get_wallet():
     global WALLET_MANAGER
     with LOCK:
         if WALLET_MANAGER is None:
-            from wallet_service import WalletManager
+            from wallet_service import WalletManager, WalletError, default_key_file
             parent = os.path.dirname(os.path.abspath(DATA_DIR))
-            WALLET_MANAGER = WalletManager(
-                os.environ.get("MINERHUB_WALLET_DIR", os.path.join(parent, "wallet-data")),
-                os.environ.get("MINERHUB_WALLET_KEY_FILE", os.path.join(parent, "wallet.key")),
-                os.environ.get("MINERHUB_OYSTER", os.path.join(BASE, "bin", "oyster")),
-                int(os.environ.get("MINERHUB_WALLET_PORT", "54427")))
+            try:
+                WALLET_MANAGER = WalletManager(
+                    os.environ.get("MINERHUB_WALLET_DIR", os.path.join(parent, "wallet-data")),
+                    os.environ.get("MINERHUB_WALLET_KEY_FILE", str(default_key_file(parent))),
+                    os.environ.get("MINERHUB_OYSTER", os.path.join(BASE, "bin", "oyster")),
+                    int(os.environ.get("MINERHUB_WALLET_PORT", "54427")))
+            except (OSError, sqlite3.Error):
+                raise WalletError("钱包存储不可写或无法打开，请重新运行 sudo bash server/install-server.sh，修复服务用户权限及 systemd 钱包目录写入许可；请勿删除钱包数据或密钥") from None
             atexit.register(WALLET_MANAGER.close)
         return WALLET_MANAGER
 
@@ -1476,10 +1479,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "passkeys": q("SELECT id,rp_id,name,created,last_used FROM passkeys ORDER BY created DESC")})
         if op == "delete":
             try:
+                from wallet_service import WalletError
                 if body.get("id") in get_wallet().trusted_ids():
                     return self._json({"ok": False, "error": "此 Passkey 仍有钱包授权，请先在 PRL 钱包页使用已有钱包 Passkey 撤销授权"}, 400)
             except ImportError:
                 return self._json({"ok": False, "error": "钱包组件未安装，暂不能确认凭据权限，请重新运行安装脚本"}, 503)
+            except WalletError as error:
+                return self._json({"ok": False, "error": str(error)}, 503)
         ip = self._ip()
         kind = "passkey_login" if op == "login/verify" else "passkey_options" if op == "login/options" else "passkey_manage"
         attempt, retry = reserve_auth_attempt(ip, kind)
