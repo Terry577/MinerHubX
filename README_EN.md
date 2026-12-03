@@ -222,6 +222,8 @@ To upgrade SRBMiner, run the same command with `SRB_UPDATE=1` in front.
 
 ## User guide
 
+Switch between light and dark mode from the top-right button or login screen. Your browser remembers the choice; the first visit follows your system theme. On phones, a compact header, stacked metrics, and touch-friendly buttons keep rigs readable. Tap the GPU details button to expand individual GPU readings.
+
 ### Farm trends
 
 The top of the **Rigs** page shows farm-wide hashrate and total GPU power charts for 6 hours, 24 hours, 3 days, or 7 days. Hover over a data point to see its time and value. Hashrate is grouped by algorithm; power includes all rigs.
