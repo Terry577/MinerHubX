@@ -12,14 +12,14 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 import cbor2
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 import webauthn
-from wallet_service import WalletManager, WalletError, b64, unb64, money, default_key_file
+from wallet_service import WalletManager, WalletError, b64, unb64, money, default_key_file, FeeEstimates, sync_status
 
 
 class FakeWallet(WalletManager):
@@ -46,7 +46,7 @@ class FakeWallet(WalletManager):
         elif method == "walletislocked":
             return self.locked
         elif method == "getsyncprogress":
-            return {"synced": True, "block_height": 100}
+            return {"synced": True, "header_height": 100, "filter_header_height": 100, "block_height": 100, "best_peer_height": 100, "connections": 3}
         elif method == "getbalance":
             return "10.00000000"
         elif method == "validateaddress":
@@ -302,6 +302,16 @@ class WalletTests(unittest.TestCase):
         with self.assertRaises(WalletError):
             self.prepare("trust_remove", credential_id=self.key1)
 
+    def test_transfer_blocks_disconnected_wallet_even_if_last_sync_completed(self):
+        self.create()
+        rpc = self.wallet._rpc
+        def disconnected(cfg, method, params=(), timeout=12):
+            return {"synced": True, "connections": 0} if method == "getsyncprogress" else rpc(cfg, method, params, timeout)
+        with patch.object(self.wallet, "_rpc", side_effect=disconnected):
+            with self.assertRaisesRegex(WalletError, "网络节点"):
+                self.send()
+        self.assertFalse(self.wallet.sent)
+
     def test_http_api_cannot_change_destination_after_passkey_authorization(self):
         source = Path(__file__).resolve().parents[1] / "server" / "server.py"
         spec = importlib.util.spec_from_file_location("wallet_test_server", source)
@@ -332,16 +342,92 @@ class WalletTests(unittest.TestCase):
                 request("status", cookie=False)
             self.assertEqual(error.exception.code, 401)
             with self.assertRaises(urllib.error.HTTPError) as error:
+                request("fees", cookie=False)
+            self.assertEqual(error.exception.code, 401)
+            with patch.object(self.wallet.fee_estimates, "_fetch", return_value="0.02928028"):
+                quotes = request("fees")
+            self.assertTrue(quotes["ok"])
+            self.assertEqual(len(quotes["levels"]), 3)
+            self.assertNotIn("mnemonic", json.dumps(quotes))
+            self.assertEqual(request("status")["sync_status"]["stage"], "synced")
+            with self.assertRaises(urllib.error.HTTPError) as error:
                 request("/api/passkey/delete", {"id":self.key1,"current_password":"does-not-grant-wallet-authority"})
             self.assertEqual(error.exception.code, 400)
-            data=request("prepare", {"action":"send","address":"prl1ptestdestination00000000000000000000000000","amount":"1.00000001","fee_rate":"0.00001000"})
+            data=request("prepare", {"action":"send","address":"prl1ptestdestination00000000000000000000000000","amount":"1.00000001","fee_rate":"0.02928028","fee_level":"medium"})
+            self.assertEqual(data["summary"]["fee_option"], "标准")
             credential=self.assertion({"challenge":data["options"]["challenge"]})
             result=request("confirm", {"intent_id":data["intent_id"],"credential":credential,"address":"attacker-ignored","amount":"9"})
             self.assertEqual(result["status"], "sent")
             self.assertEqual(str(self.wallet.sent[0][1]), "1.00000001")
+            self.assertEqual(str(self.wallet.sent[0][2]), "0.02928028")
             self.assertNotEqual(self.wallet.sent[0][0], "attacker-ignored")
         finally:
             httpd.shutdown(); httpd.server_close(); thread.join(); server.DB.close()
+
+
+class WalletDisplayTests(unittest.TestCase):
+    def test_sync_phases_use_known_network_height_and_never_invent_progress(self):
+        progress = {"connections": 0, "header_height": 0, "filter_header_height": 0, "block_height": 0, "best_peer_height": 0, "synced": False}
+        status = sync_status(progress)
+        self.assertEqual(status["stage"], "connecting")
+        self.assertIsNone(status["percent"])
+        self.assertIsNone(status["target"])
+        progress["connections"] = 3
+        self.assertEqual(sync_status(progress)["stage"], "discovering")
+        progress.update(best_peer_height=1000, header_height=250)
+        self.assertEqual(sync_status(progress)["percent"], 25)
+        self.assertEqual(sync_status(progress)["stage"], "headers")
+        progress.update(header_height=1000, filter_header_height=400)
+        self.assertEqual(sync_status(progress)["stage"], "filters")
+        self.assertEqual(sync_status(progress)["percent"], 40)
+        progress.update(filter_header_height=1000, block_height=800)
+        self.assertEqual(sync_status(progress)["stage"], "wallet")
+        self.assertEqual(sync_status(progress)["percent"], 80)
+        self.assertIn("2 分钟", sync_status(progress, 130)["detail"])
+        progress.update(block_height=1000)
+        self.assertEqual(sync_status(progress)["stage"], "finalizing")
+        self.assertIsNone(sync_status(progress)["percent"])
+        progress["synced"] = True
+        self.assertEqual(sync_status(progress)["percent"], 100)
+        progress["connections"] = 0
+        self.assertEqual(sync_status(progress)["stage"], "connecting")
+
+    def test_fee_quotes_are_network_specific_cached_and_never_silently_substituted(self):
+        estimator = FeeEstimates()
+        now = 1000
+        with patch("wallet_service.time.time", side_effect=lambda: now):
+            with patch.object(estimator, "_fetch", side_effect=lambda base, target: {1:"0.03000000",10:"0.02000000",25:"0.01000000"}[target]) as fetch:
+                result = estimator.get("mainnet")
+                self.assertEqual([item["fee_rate"] for item in result["levels"]], ["0.03000000","0.02000000","0.01000000"])
+                self.assertEqual([item["blocks"] for item in result["levels"]], [1,10,25])
+                self.assertTrue(all(call.args[0].startswith("https://blockbook.pearlresearch.ai") for call in fetch.call_args_list))
+                result["levels"][0]["fee_rate"]="tampered"
+                self.assertEqual(estimator.get("mainnet")["levels"][0]["fee_rate"], "0.03000000")
+                self.assertEqual(fetch.call_count, 3)
+            now += 61
+            with patch.object(estimator, "_fetch", side_effect=TimeoutError):
+                stale = estimator.get("mainnet")
+                self.assertTrue(stale["stale"])
+                self.assertEqual(stale["updated"], 1000)
+                self.assertEqual(stale["levels"][0]["fee_rate"], "0.03000000")
+                missing = estimator.get("testnet")
+                self.assertFalse(missing["available"])
+                self.assertEqual(missing["levels"], [])
+            with patch.object(estimator, "_fetch") as fetch:
+                self.assertFalse(estimator.get("regtest")["available"])
+                fetch.assert_not_called()
+
+    def test_fee_quotes_reject_invalid_upstream_rates(self):
+        import io
+        opener = MagicMock()
+        estimator = FeeEstimates()
+        with patch("wallet_service.urllib.request.build_opener", return_value=opener):
+            for value in ("-1", "0", "NaN", "Infinity", "10000000000", "0.123456789"):
+                opener.open.return_value = io.BytesIO(json.dumps({"result": value}).encode())
+                with self.subTest(value=value), self.assertRaises((ValueError, WalletError)):
+                    estimator._fetch("https://blockbook.pearlresearch.ai", 1)
+            opener.open.return_value = io.BytesIO(b'{"result":"0.02928028"}')
+            self.assertEqual(estimator._fetch("https://blockbook.pearlresearch.ai", 1), "0.02928028")
 
 
 if __name__ == "__main__":

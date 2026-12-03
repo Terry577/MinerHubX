@@ -29,7 +29,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("MINERHUB_DATA", os.path.join(BASE, "data"))
 STATIC_DIR = os.path.join(BASE, "static")
@@ -1387,13 +1387,15 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authed():
             return self._json({"ok": False, "error": "unauthorized"}, 401)
         op = path.removeprefix("/api/wallet/")
-        if op not in ("status", "prepare", "confirm"):
+        if op not in ("status", "fees", "prepare", "confirm"):
             return self._json({"ok": False, "error": "not found"}, 404)
-        if method != ("GET" if op == "status" else "POST"):
+        if method != ("GET" if op in ("status", "fees") else "POST"):
             return self._json({"ok": False, "error": "method not allowed"}, 405)
         try:
             from wallet_service import WalletError, b64, unb64
             wallet = get_wallet()
+            if op == "fees":
+                return self._json(dict(wallet.fees(), ok=True))
             rows = q("SELECT * FROM passkeys")
             keys = {row["id"]: {"public_key": b64(row["public_key"]), "sign_count": row["sign_count"],
                 "rp_id": row["rp_id"], "name": row["name"], "user_id": sget("passkey_user_id")} for row in rows}

@@ -1,6 +1,8 @@
 """Managed Oyster hot wallet. No generic RPC endpoint and no signing code here."""
 import base64
 import contextlib
+import concurrent.futures
+import copy
 import fcntl
 import hashlib
 import hmac
@@ -21,6 +23,8 @@ from decimal import Decimal
 
 NOTICE = "本钱包仅建议临时存放 PRL，请及时转出，不建议长期存放。"
 GRAIN = Decimal("0.00000001")
+FEE_LEVELS = (("fast", "快速", 1), ("medium", "标准", 10), ("slow", "经济", 25))
+FEE_URLS = {"mainnet": "https://blockbook.pearlresearch.ai", "testnet": "https://blockbook.testnet.pearlresearch.ai"}
 
 
 class WalletError(Exception):
@@ -85,6 +89,94 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class FeeEstimates:
+    """Same public Blockbook estimates as Pearl Desktop; never send wallet data."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.cache = {}
+
+    def _fetch(self, base, blocks):
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        request = urllib.request.Request(base + "/api/v1/estimatefee/" + str(blocks), headers={"User-Agent": "MinerHubX-Wallet"})
+        with opener.open(request, timeout=4) as response:
+            raw = response.read(16385)
+        if len(raw) > 16384:
+            raise ValueError("fee response too large")
+        value = json.loads(raw, parse_float=Decimal)["result"]
+        amount = Decimal(str(value))
+        if not amount.is_finite() or amount <= 0 or amount > 1000:
+            raise ValueError("invalid fee estimate")
+        # Match the desktop wallet's minimum fee rate, without a silent fallback.
+        return money(format(max(amount, Decimal("0.00001000")), "f"))
+
+    def get(self, network):
+        if network not in FEE_URLS:
+            return {"available": False, "levels": [], "error": "当前网络没有公开手续费报价，可在高级选项中填写费率"}
+        with self.lock:
+            now = time.time()
+            previous = self.cache.get(network)
+            if previous and now < previous["retry_at"]:
+                return copy.deepcopy(previous["data"])
+            base = FEE_URLS[network]
+            try:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                    rates = list(pool.map(lambda item: self._fetch(base, item[2]), FEE_LEVELS))
+                # A higher-priority tier must never suggest a lower fee.
+                rates[1] = max(rates[1], rates[2], key=Decimal)
+                rates[0] = max(rates[0], rates[1], key=Decimal)
+                data = {"available": True, "stale": False, "network": network, "source": base,
+                        "updated": int(time.time()), "levels": [{"id": level, "label": label, "blocks": blocks, "fee_rate": rate}
+                        for (level, label, blocks), rate in zip(FEE_LEVELS, rates)]}
+                retry = 60
+            except Exception:
+                data = copy.deepcopy(previous["data"]) if previous else {"available": False, "levels": [], "network": network, "source": base}
+                data.update(stale=True, error="暂时无法取得官方网络报价，请稍后刷新；也可在高级选项中填写自定义费率")
+                retry = 30
+            self.cache[network] = {"retry_at": time.time() + retry, "data": data}
+            return copy.deepcopy(data)
+
+
+def sync_status(progress, stalled_for=0):
+    def height(key):
+        try:
+            return max(0, int(progress.get(key, 0)))
+        except (ValueError, TypeError, OverflowError):
+            return 0
+    headers, filters, blocks = (height(key) for key in ("header_height", "filter_header_height", "block_height"))
+    peers, connections = height("best_peer_height"), height("connections")
+    target = max(peers, headers, filters, blocks) if peers else None
+    complete = bool(progress.get("synced"))
+    stages = [{"id": ident, "label": label, "height": value,
+               "percent": (min(99.9, round(value / target * 100, 1)) if value < target else 100) if target else None}
+              for ident, label, value in (("headers", "区块头", headers), ("filters", "交易筛选数据", filters), ("wallet", "钱包扫描", blocks))]
+    percent = None
+    if not connections:
+        stage, title = "connecting", "尚未连接到网络节点"
+        detail = "当前连接 0 个节点，暂时无法获取最新区块。钱包会自动重连；若持续如此，请检查服务器 DNS 和出站 P2P 连接。"
+    elif complete:
+        stage, title, percent = "synced", "同步完成", 100
+        detail = "余额和交易记录已更新，可以转账。"
+    elif not target:
+        stage, title = "discovering", "正在获取网络最新高度"
+        detail = "已连接节点，正在获取同步目标；获取前无法计算百分比。"
+    elif headers < target:
+        stage, title, percent = "headers", "正在下载区块头 · 第 1/3 阶段", stages[0]["percent"]
+        detail = "先获取区块目录，此时钱包扫描高度仍可能为 0。"
+    elif filters < target:
+        stage, title, percent = "filters", "正在同步交易筛选数据 · 第 2/3 阶段", stages[1]["percent"]
+        detail = "正在筛选与本钱包有关的交易，随后更新余额。"
+    elif blocks < target:
+        stage, title, percent = "wallet", "正在扫描钱包交易 · 第 3/3 阶段", stages[2]["percent"]
+        detail = "正在核对历史收付款；导入旧钱包首次扫描可能较久。"
+    else:
+        stage, title = "finalizing", "正在完成同步校验"
+        detail = "区块已追上，等待钱包确认同步完成；完成后可转账。"
+    if not complete and connections and stalled_for >= 120:
+        detail += " 已超过 2 分钟没有推进，请检查节点连接和钱包日志。"
+    return {"stage": stage, "title": title, "detail": detail, "percent": percent, "target": target,
+            "connections": connections, "stages": stages, "stalled_for": stalled_for}
+
+
 class WalletManager:
     def __init__(self, root, key_file, binary, port=54427):
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -104,6 +196,8 @@ class WalletManager:
             raise WalletError("钱包目录已被另一个面板进程占用") from None
         self.lock = threading.RLock()
         self.proc = None
+        self.fee_estimates = FeeEstimates()
+        self.sync_observation = None
         self.closed = False
         self.db = None
         try:
@@ -273,7 +367,10 @@ class WalletManager:
         return {"status": "complete", "address": cfg["address"], "message": "钱包已创建，请单独授权查看并备份助记词"}
 
     def _preflight(self, cfg, address, amount):
-        if not self._rpc(cfg, "getsyncprogress").get("synced"):
+        sync = self._rpc(cfg, "getsyncprogress")
+        if sync.get("connections") == 0:
+            raise WalletError("钱包尚未连接网络节点，请等待连接恢复后再转出")
+        if not sync.get("synced"):
             raise WalletError("钱包尚未同步完成，暂不能转出")
         if not self._rpc(cfg, "validateaddress", [address]).get("isvalid"):
             raise WalletError("收款地址无效或不属于当前网络")
@@ -325,6 +422,11 @@ class WalletManager:
                     if not isinstance(address, str) or not re.fullmatch(r"[A-Za-z0-9]{14,160}", address):
                         raise WalletError("请填写完整收款地址")
                     summary.update(address=address, amount=money(body.get("amount")), fee_rate=money(body.get("fee_rate")))
+                    level = body.get("fee_level", "custom")
+                    labels = {ident: label for ident, label, _ in FEE_LEVELS}
+                    if level not in (*labels, "custom"):
+                        raise WalletError("请选择有效的转账速度")
+                    summary["fee_option"] = labels.get(level, "自定义")
                     self._start(cfg)
                     self._preflight(cfg, address, summary["amount"])
                 elif action == "trust_add":
@@ -445,6 +547,13 @@ class WalletManager:
                 return {"status": "unknown", "message": "转账结果待核实，面板不会自动重发。请刷新交易记录核实后再操作。"}
             raise
 
+    def fees(self):
+        with self.lock:
+            cfg = self.config()
+            network = cfg["network"] if cfg else None
+        # External estimates must not block status, authorization, or the signer.
+        return self.fee_estimates.get(network)
+
     def status(self):
         with self.lock:
             cfg = self.config()
@@ -464,6 +573,11 @@ class WalletManager:
             try:
                 self._start(cfg)
                 out["sync"] = self._rpc(cfg, "getsyncprogress")
+                heights = tuple(out["sync"].get(key, 0) for key in ("header_height", "filter_header_height", "block_height"))
+                now = time.monotonic()
+                if self.sync_observation is None or self.sync_observation[0] != heights:
+                    self.sync_observation = (heights, now)
+                out["sync_status"] = sync_status(out["sync"], int(max(0, now - self.sync_observation[1])))
                 out["locked"] = self._rpc(cfg, "walletislocked")
                 out["balance"] = amount_text(self._rpc(cfg, "getbalance", ["default", 1]))
                 out["total"] = amount_text(self._rpc(cfg, "getbalance", ["default", 0]))

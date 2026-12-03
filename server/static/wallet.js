@@ -1,5 +1,6 @@
 'use strict';
-const W = {data:null, loading:false, busy:false, executing:false, secretTimer:null, request:0};
+const W = {data:null, loading:false, busy:false, executing:false, secretTimer:null, request:0,
+  fees:null, feesLoading:false, feeNetwork:null, feeFetched:0, feeLevel:'fast', customFee:''};
 const WALLET_NOTICE='本钱包仅建议临时存放 PRL，请及时转出，不建议长期存放。';
 const WALLET_ACTION={create:'创建临时钱包',import:'导入临时钱包',resume:'继续初始化',send:'转出 PRL',seed:'查看助记词',seed_export:'导出助记词',address:'生成收款地址',trust_add:'授予钱包授权',trust_remove:'撤销钱包授权',recover:'恢复钱包授权'};
 const WALLET_STATUS={failed:'未完成／已取消',executing:'正在处理',unknown:'结果待核实',sent:'已提交，等待确认',complete:'已完成'};
@@ -18,9 +19,79 @@ function walletReady(){
 }
 function walletMetrics(){
   const d=W.data;
-  return `<div class="wallet-metrics"><div class="card"><label class="muted">可转出余额（默认账户）</label><div class="farm-metric">${esc(d.balance??'—')} <small>PRL</small></div></div>
+  return `<div class="wallet-metrics"><div class="card"><label class="muted">${d.sync?.synced?'可转出余额（默认账户）':'已扫描到的可用余额'}</label><div class="farm-metric">${esc(d.balance??'—')} <small>PRL</small></div>${!d.sync?.synced?'<small class="muted">同步未完成，余额可能不完整</small>':''}</div>
     <div class="card"><label class="muted">含未确认余额</label><div class="farm-metric power">${esc(d.total??'—')} <small>PRL</small></div></div>
-    <div class="card"><label class="muted">钱包同步</label><h2 style="margin-top:10px">${d.sync?.synced?'已同步':d.state==='initializing'?'初始化未完成':'同步中 / 等待连接'}</h2><p class="muted">区块 ${esc(d.sync?.block_height??d.sync?.blockheight??'—')} · ${d.locked===true?'签名已锁定':'签名状态待确认'}</p></div></div>`;
+    <div class="card wallet-sync-card">${walletSyncView()}</div></div>`;
+}
+function walletSyncView(){
+  const d=W.data, s=d.sync_status;
+  if(!s) return `<label class="muted">钱包同步</label><h2>${d.state==='initializing'?'等待完成钱包初始化':'正在读取同步状态'}</h2><p class="muted">${d.error?'暂时无法连接钱包进程，请查看上方错误提示。':'初始化完成后会显示节点连接和分阶段同步进度。'}</p>`;
+  const known=s.percent!==null, number=value=>Number(value).toLocaleString('zh-CN');
+  return `<div class="toolbar"><div><label class="muted">钱包同步</label><h2>${esc(s.title)}</h2></div><span class="sp"></span><b class="wallet-progress-number">${known?esc(s.percent)+'%':s.stage==='connecting'?'等待连接':'等待进度'}</b></div>
+    <progress class="wallet-progress" max="100" ${known?`value="${esc(s.percent)}"`:''} aria-label="当前同步阶段进度">${known?esc(s.percent)+'%':'暂时无法计算百分比'}</progress>
+    <p class="muted">${esc(s.detail)}</p><div class="wallet-sync-meta"><span>${esc(s.connections)} 个网络节点</span><span>网络高度 ${s.target?esc(number(s.target)):'待获取'}</span><span>每 15 秒自动更新</span></div>
+    <div class="wallet-sync-stages">${s.stages.map((stage,i)=>`<div class="${s.stage===stage.id?'current':''}"><b>${i+1}. ${esc(stage.label)}</b><span class="mono">${esc(number(stage.height))} / ${s.target?esc(number(s.target)):'—'}</span><small class="muted">${stage.percent===null?'等待网络高度':esc(stage.percent)+'%'}</small></div>`).join('')}</div>
+    <small class="muted">进度条显示当前阶段；三阶段全部完成后才能转账。</small>`;
+}
+function walletFeeRate(){
+  return W.feeLevel==='custom'?W.customFee.trim():(W.fees?.levels||[]).find(level=>level.id===W.feeLevel)?.fee_rate||'';
+}
+function walletSendReason(){
+  const d=W.data;
+  if(!walletReady()) return '请先通过正确的 HTTPS 域名访问，并绑定钱包 Passkey。';
+  if(d.state!=='ready') return '请先完成钱包初始化。';
+  if(d.error) return '钱包暂时不可用，请查看上方错误提示。';
+  if(d.blocked) return '上一笔转账结果待核实，请先刷新交易记录。';
+  if(d.sync?.connections===0) return '尚未连接网络节点，连接并同步完成后可转账。';
+  if(!d.sync?.synced) return '钱包正在同步，完成后可转账。';
+  if(W.feeLevel!=='custom'&&(!W.fees?.available||W.fees.stale)) return '请等待有效的手续费报价，或在高级选项中使用自定义费率。';
+  if(!/^(?:0|[1-9]\d{0,10})(?:\.\d{1,8})?$/.test(walletFeeRate())||Number(walletFeeRate())<=0) return '请选择转账速度，或填写并使用有效的自定义费率。';
+  return '';
+}
+function updateWalletSend(){
+  if($('#walletSend')) $('#walletSend').disabled=!!walletSendReason();
+  if($('#walletSendHint')) $('#walletSendHint').textContent=walletSendReason()||'下一步先核对转账信息，再验证 Passkey。';
+}
+function walletFeeSelector(){
+  const levels=W.fees?.levels||[], available=W.fees?.available&&!W.fees.stale;
+  const meta=W.fees?.updated?new Date(W.fees.updated*1000).toLocaleTimeString('zh-CN',{hour12:false}):'';
+  const same=available&&levels.length===3&&new Set(levels.map(level=>level.fee_rate)).size===1;
+  return `<fieldset class="wallet-fee-field"><legend>转账速度与手续费</legend><div class="wallet-fee-options">${[['fast','快速',1],['medium','标准',10],['slow','经济',25]].map(([id,label,blocks])=>{
+    const quote=levels.find(level=>level.id===id);
+    return `<button type="button" class="wallet-fee-option ${W.feeLevel===id?'selected':''}" aria-pressed="${W.feeLevel===id}" data-wallet-fee="${id}" ${available?'':'disabled'}><b>${label}</b><span>目标约 ${blocks} 个区块</span><strong class="mono">${quote?esc(quote.fee_rate):W.feesLoading?'获取中…':'暂无报价'}</strong><small>PRL / KB</small></button>`;
+  }).join('')}</div><div class="wallet-fee-meta"><small class="muted">${W.fees?.stale&&meta?'上次报价已失效，请刷新':meta?'官方网络报价 · '+esc(meta):W.feesLoading?'正在获取官方网络报价':'官方网络报价暂不可用'}</small><button class="btn sm" type="button" onclick="loadWalletFees(true)" ${W.feesLoading?'disabled':''}>${W.feesLoading?'获取中…':'刷新报价'}</button></div>
+    ${W.fees?.error?`<p class="warn wallet-fee-help">${esc(W.fees.error)}</p>`:''}
+    <p class="muted wallet-fee-help">每 1 KB 交易数据的费用；本笔总手续费由钱包按交易大小计算，另从余额扣除。目标区块数是估计，不保证到账时间。${same?'当前三档网络报价相同。':''}</p>
+    <details id="walletFeeAdvanced" class="wallet-fee-advanced" ${W.feeLevel==='custom'?'open':''}><summary>高级：自定义费率</summary><div class="f"><label for="walletCustomFee">每 1 KB 的手续费（PRL）</label><input id="walletCustomFee" inputmode="decimal" autocomplete="off" value="${esc(W.customFee)}" placeholder="填写自定义报价，最多 8 位小数"></div>
+      <button class="btn ${W.feeLevel==='custom'?'primary':''}" type="button" onclick="walletCustomFee()">${W.feeLevel==='custom'?'已使用自定义费率':'使用自定义费率'}</button></details></fieldset>`;
+}
+function bindWalletFees(){
+  $$('[data-wallet-fee]').forEach(button=>button.onclick=()=>{ W.feeLevel=button.dataset.walletFee; renderWalletFees(); });
+  if($('#walletCustomFee')) $('#walletCustomFee').oninput=e=>{ W.customFee=e.target.value; updateWalletSend(); };
+}
+function renderWalletFees(){
+  if(S.tab!=='wallet') return;
+  const input=$('#walletCustomFee'), focused=input&&document.activeElement===input;
+  const selection=focused?[input.selectionStart,input.selectionEnd]:null, expanded=$('#walletFeeAdvanced')?.open;
+  if($('#walletFeeSelector')) $('#walletFeeSelector').innerHTML=walletFeeSelector();
+  bindWalletFees(); updateWalletSend();
+  if(expanded&&$('#walletFeeAdvanced')) $('#walletFeeAdvanced').open=true;
+  if(focused&&$('#walletCustomFee')){ $('#walletCustomFee').focus({preventScroll:true}); $('#walletCustomFee').setSelectionRange(...selection); }
+}
+function walletCustomFee(){
+  const value=($('#walletCustomFee')?.value||'').trim();
+  if(!/^(?:0|[1-9]\d{0,10})(?:\.\d{1,8})?$/.test(value)||Number(value)<=0) return toast('请输入大于零、最多 8 位小数的自定义费率','err');
+  W.customFee=value; W.feeLevel='custom'; renderWalletFees();
+}
+async function loadWalletFees(force=false){
+  if(W.feesLoading||!W.data?.configured||(!force&&Date.now()-W.feeFetched<60000)) return;
+  const network=W.data.network;
+  W.feesLoading=true; renderWalletFees();
+  try{
+    const result=await api('wallet/fees');
+    if(W.data?.network===network) W.fees=result;
+  }catch(e){ if(W.data?.network===network) W.fees={available:false,levels:[],error:e.message}; }
+  finally{ W.feesLoading=false; W.feeFetched=W.data?.network===network?Date.now():0; renderWalletFees(); }
 }
 function walletReceive(){
   const d=W.data;
@@ -67,17 +138,16 @@ function vWallet(){
     <hr style="border:0;border-top:1px solid var(--line);margin:20px 0"><div class="f"><label for="walletImport">已有钱包的英文助记词（导入时将从头扫描，可能需要较长时间）</label>
       <textarea id="walletImport" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="12 / 15 / 18 / 21 / 24 个单词"></textarea></div>
     <button class="btn" onclick="walletInitialize(true)" ${d.available&&walletReady()?'':'disabled'}>导入钱包 · Passkey 授权</button></div>`;
-  const canSend=walletReady()&&d.state==='ready'&&d.sync?.synced&&!d.blocked&&!d.error;
+  const canSend=!walletSendReason();
   return header+`${reason?`<div class="note">${esc(reason)}</div>`:''}<div id="walletError">${d.error?`<div class="note">${esc(d.error)}</div>`:''}</div>
     ${d.state!=='ready'?'<div class="note">钱包种子已加密保存，初始化尚未完成。请勿重新创建或删除钱包目录。<button class="btn" onclick="walletAction(\'resume\')">继续初始化 · Passkey 授权</button></div>':''}
     <div id="walletMetrics">${walletMetrics()}</div><div class="grid2" style="margin-top:14px">
     <div class="card"><h2>收款</h2><div id="walletReceive">${walletReceive()}</div></div>
     <div class="card"><h2>转出 PRL</h2><div id="walletBlocked" class="login-hint warn">${d.blocked?'有转账结果待核实，已锁定后续转出。请刷新并核实交易记录，禁止重复发送。':''}</div>
       <div class="f"><label for="walletTo">收款地址</label><input id="walletTo" class="mono" autocomplete="off" placeholder="当前网络的完整 PRL 地址"></div>
-      <div class="frow"><div class="f"><label for="walletAmount">转出金额 PRL（最多 8 位小数）</label><input id="walletAmount" inputmode="decimal" autocomplete="off" placeholder="0.00000000"></div>
-      <div class="f"><label for="walletFee">手续费率 PRL/kB</label><input id="walletFee" inputmode="decimal" value="0.00001000" autocomplete="off"></div></div>
-      <p class="muted" style="font-size:12px">手续费按实际交易大小计算，额外从余额扣除；此处是费率，不是固定总手续费。每笔转账都需重新验证 Passkey。</p>
-      <button class="btn primary" id="walletSend" onclick="walletSend()" ${canSend?'':'disabled'}>核对转账并使用 Passkey 授权</button></div>
+      <div class="f"><label for="walletAmount">转出金额（PRL）</label><input id="walletAmount" inputmode="decimal" autocomplete="off" placeholder="0.00000000"><small class="muted">最多 8 位小数，手续费另付</small></div>
+      <div id="walletFeeSelector">${walletFeeSelector()}</div>
+      <button class="btn primary wallet-send-button" id="walletSend" onclick="walletSend()" ${canSend?'':'disabled'}>下一步：核对并用 Passkey 授权</button><p id="walletSendHint" class="muted wallet-fee-help">${esc(walletSendReason()||'下一步先核对转账信息，再验证 Passkey。')}</p></div>
     <div class="card"><h2>助记词备份</h2><p class="muted">助记词加密保存在服务器独立钱包目录。查看后 30 秒自动隐藏，切换页面或离开标签页会立即隐藏。</p>
       <div class="toolbar"><button class="btn" onclick="walletAction('seed')" ${walletReady()?'':'disabled'}>Passkey 验证后查看</button>
       <button class="btn" onclick="walletAction('seed_export')" ${walletReady()?'':'disabled'}>Passkey 验证后导出</button></div></div>
@@ -87,20 +157,23 @@ function vWallet(){
 }
 function bindWallet(){
   $$('[data-wallet-remove]').forEach(button=>button.onclick=()=>walletAction('trust_remove',{credential_id:button.dataset.walletRemove}));
+  bindWalletFees();
 }
 async function loadWallet(force=false){
   if(W.loading||W.busy) return;
   W.loading=true; const request=++W.request, previous=W.data;
   try{
     const data=await api('wallet/status'); if(request!==W.request) return; W.data=data;
+    if(W.feeNetwork!==data.network){ W.feeNetwork=data.network; W.fees=null; W.feeFetched=0; W.feeLevel='fast'; W.customFee=''; }
     if(S.tab!=='wallet') return;
     if(force||!previous||previous.configured!==data.configured||previous.state!==data.state){ $('#main').innerHTML=vWallet(); bindWallet(); }
     else{
       for(const [id,html] of [['walletMetrics',walletMetrics],['walletReceive',walletReceive],['walletTransactions',walletTransactions],['walletOutgoing',walletOutgoing]]) if($('#'+id)) $('#'+id).innerHTML=html();
       if($('#walletError')) $('#walletError').innerHTML=data.error?`<div class="note">${esc(data.error)}</div>`:'';
       if($('#walletBlocked')) $('#walletBlocked').textContent=data.blocked?'有转账结果待核实，已锁定后续转出。请刷新并核实交易记录，禁止重复发送。':'';
-      if($('#walletSend')) $('#walletSend').disabled=!walletReady()||!data.sync?.synced||data.blocked||!!data.error;
+      updateWalletSend();
     }
+    loadWalletFees();
   }catch(e){ if(S.tab==='wallet'){ if($('#walletLoad')) $('#walletLoad').textContent=e.message; else toast(e.message,'err'); } }
   finally{ W.loading=false; }
 }
@@ -110,7 +183,7 @@ function walletInitialize(importing){
   if($('#walletImport')) $('#walletImport').value='';
   walletAction(importing?'import':'create',{network,mnemonic:phrase});
 }
-function walletSend(){ walletAction('send',{address:$('#walletTo').value.trim(),amount:$('#walletAmount').value.trim(),fee_rate:$('#walletFee').value.trim()}); }
+function walletSend(){ const reason=walletSendReason(); if(reason) return toast(reason,'err'); walletAction('send',{address:$('#walletTo').value.trim(),amount:$('#walletAmount').value.trim(),fee_rate:walletFeeRate(),fee_level:W.feeLevel}); }
 function walletAddTrust(){ const id=$('#walletTrustTarget').value; if(!id) return toast('请选择登录 Passkey','err'); walletAction('trust_add',{credential_id:id}); }
 function walletRecover(){ const mnemonic=$('#walletRecovery').value; $('#walletRecovery').value=''; if(!mnemonic.trim()) return toast('请填写离线备份的助记词','err'); walletAction('recover',{mnemonic}); }
 async function copyWalletAddress(){ try{ await navigator.clipboard.writeText(W.data.address); toast('收款地址已复制','okk'); }catch(e){ toast('复制失败，请手动选择完整地址复制','err'); } }
@@ -120,10 +193,10 @@ async function walletAction(action,payload={}){
   W.busy=true;
   try{
     const data=await api('wallet/prepare',{action,...payload}), summary=data.summary;
-    const labels={network:'网络',address:'收款地址',amount:'金额 PRL',fee_rate:'手续费率 PRL/kB',name:'设备名称'};
+    const labels={network:'网络',address:'收款地址',amount:'转出金额 PRL',fee_option:'转账速度',fee_rate:'每 1 KB 的手续费（PRL）',name:'设备名称'};
     const details=Object.entries(labels).filter(([key])=>summary[key]!==undefined).map(([key,label])=>`<div><label>${label}</label><span class="mono" style="overflow-wrap:anywhere;white-space:normal">${esc(summary[key])}</span></div>`).join('');
     openModal(WALLET_ACTION[action]||'钱包授权',`<div class="note">${WALLET_NOTICE}</div><div class="kv">${details}</div>
-      ${action==='send'?'<p>请核对完整地址、金额与费率。手续费另计，实际按交易大小计算。签名提交后无法撤回；结果不明确时不会自动重发。</p>':''}
+      ${action==='send'?'<p>请核对完整地址、金额与转账速度。上方是每 1 KB 的费用；本笔总手续费由钱包按交易大小计算，额外从余额扣除。签名提交后无法撤回；结果不明确时不会自动重发。</p>':''}
       ${action==='seed_export'?'<p>导出文件包含明文助记词，请在自己的设备上保存。</p>':''}
       ${action==='recover'?'<p>恢复将撤销原有钱包授权，只保留本次验证的 Passkey。钱包和余额不会被覆盖。</p>':''}
       <p class="muted">这次 Passkey 授权仅用于上述操作，2 分钟内有效。30 天登录状态不代替钱包授权。</p>`,async()=>{
