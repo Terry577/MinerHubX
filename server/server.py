@@ -3,12 +3,13 @@
 """
 MinerHubX Server —— 自建矿场监控面板（HiveOS 替代）
 项目主页 https://github.com/Terry577/MinerHubX · 基于 https://github.com/lingdujieshuo/MinerHub · 原作者 零度解说 https://www.freedidi.com · https://www.youtube.com/@lingdujieshuo
-零依赖：只用 Python 3.9+ 标准库（Ubuntu 22.04/24.04 自带即可运行）
+基础功能只用 Python 标准库；Passkey 使用 webauthn（Python 3.10+，安装脚本自动配置）
 
 运行:  python3 server.py                 启动面板（默认 0.0.0.0:8800）
        python3 server.py passwd 新密码    重置管理员密码
        python3 server.py info            显示面板地址、Farm Key 和矿机安装命令
        python3 server.py entrance 后缀    设置安全入口（面板地址变成 http://IP:端口/后缀/），entrance off 关闭
+       python3 server.py passkeys-reset   移除所有 Passkey 并撤销登录会话
 环境变量: MINERHUB_PORT / MINERHUB_HOST / MINERHUB_DATA / MINERHUB_PUBLIC_URL
 """
 import base64, hashlib, hmac, html, ipaddress, json, os, re, secrets, sqlite3, struct, sys, threading, time, traceback, zlib
@@ -18,11 +19,17 @@ from http.cookies import SimpleCookie, CookieError
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 try:
+    import webauthn as wa
+    from webauthn.helpers import structs as wa_types
+except ImportError:
+    wa = wa_types = None
+
+try:
     from zoneinfo import ZoneInfo
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("MINERHUB_DATA", os.path.join(BASE, "data"))
 STATIC_DIR = os.path.join(BASE, "static")
@@ -74,6 +81,8 @@ CREATE TABLE IF NOT EXISTS auth_sessions(token_hash TEXT PRIMARY KEY, created IN
 CREATE TABLE IF NOT EXISTS auth_attempts(id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT, kind TEXT, ts INTEGER, success INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS ix_auth_attempts ON auth_attempts(kind,ip,ts);
 CREATE TABLE IF NOT EXISTS auth_challenges(id TEXT PRIMARY KEY, ip TEXT, answer TEXT, expires INTEGER);
+CREATE TABLE IF NOT EXISTS passkeys(id TEXT PRIMARY KEY, rp_id TEXT, public_key BLOB, sign_count INTEGER, name TEXT, created INTEGER, last_used INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS passkey_challenges(id TEXT PRIMARY KEY, kind TEXT, ip TEXT, session_hash TEXT, challenge BLOB, origin TEXT, rp_id TEXT, generation TEXT, extra TEXT, expires INTEGER);
 """
 
 DEFAULTS = {
@@ -143,6 +152,8 @@ def init_db(quiet=False):
             DB.execute("ALTER TABLE flights ADD COLUMN miner TEXT DEFAULT 'srbminer'")
     if not sget("secret"):
         sset("secret", secrets.token_hex(32))
+    if not sget("passkey_user_id"):
+        sset("passkey_user_id", secrets.token_urlsafe(32))
     if not q("SELECT v FROM settings WHERE k='farm_key'", one=True):
         sset("farm_key", secrets.token_urlsafe(24))
     if not q("SELECT v FROM settings WHERE k='admin_pass'", one=True):
@@ -695,6 +706,7 @@ def monitor_loop():
                 x("DELETE FROM commands WHERE created<?", (now - 7 * 86400,))
                 x("DELETE FROM auth_attempts WHERE ts<=?", (now - 600,))
                 x("DELETE FROM auth_challenges WHERE expires<=?", (now,))
+                x("DELETE FROM passkey_challenges WHERE expires<=?", (now,))
                 x("DELETE FROM auth_sessions WHERE expires<=? OR (remember=0 AND last_seen<=?)", (now, now-SESSION_IDLE_SEC))
         except Exception:
             traceback.print_exc()
@@ -897,7 +909,7 @@ def check_session(tok):
 def reserve_auth_attempt(ip, kind):
     """Reserve before checking credentials, so concurrent requests cannot race limits."""
     now = int(time.time())
-    ip_limit, ip_window, global_limit = (8, 600, 50) if kind == "login" else (30, 60, 300)
+    ip_limit, ip_window, global_limit = (8, 600, 50) if kind in ("login", "passkey_login", "passkey_manage") else (30, 60, 300)
     with LOCK:
         x("DELETE FROM auth_attempts WHERE ts<=?", (now - 600,))
         for query, args, limit, window in (
@@ -962,6 +974,47 @@ def consume_challenge(ip, cid, answer):
     return bool(row and row["ip"] == ip and row["expires"] > time.time()
                 and isinstance(answer, str) and re.fullmatch(r"\d{5}", answer)
                 and hmac.compare_digest(row["answer"], session_hash(cid + "|" + answer)))
+
+def passkey_config():
+    if wa is None:
+        raise ValueError("Passkey 组件未安装，请重新运行 server/install-server.sh")
+    value = sget("public_url") or os.environ.get("MINERHUB_PUBLIC_URL", "")
+    url = urllib.parse.urlsplit(value)
+    host = (url.hostname or "").encode("idna").decode("ascii").lower()
+    if not host or url.username is not None or url.password is not None:
+        raise ValueError("请先在设置中填写面板的 HTTPS 对外地址")
+    if url.scheme != "https" and not (url.scheme == "http" and host == "localhost"):
+        raise ValueError("Passkey 需要 HTTPS 域名；仅本机开发可使用 http://localhost")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("Passkey 请使用固定域名访问，不支持 IP 地址")
+    port = url.port
+    default = 443 if url.scheme == "https" else 80
+    origin = url.scheme + "://" + host + ((":" + str(port)) if port and port != default else "")
+    return origin, host
+
+def make_passkey_challenge(kind, ip, session, origin, rp_id, extra):
+    cid, challenge = secrets.token_urlsafe(24), secrets.token_bytes(64)
+    with LOCK:
+        x("DELETE FROM passkey_challenges WHERE expires<=?", (int(time.time()),))
+        x("INSERT INTO passkey_challenges VALUES(?,?,?,?,?,?,?,?,?,?)",
+          (cid, kind, ip, session, challenge, origin, rp_id, session_hash("passkey-generation"),
+           json.dumps(extra, ensure_ascii=False), int(time.time()) + 180))
+    return cid, challenge
+
+def take_passkey_challenge(cid, kind, ip, session):
+    if not isinstance(cid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32}", cid):
+        raise ValueError("Passkey 请求无效，请重试")
+    # Consume outside the verification transaction: failed signatures cannot replay it.
+    with LOCK:
+        row = q("SELECT * FROM passkey_challenges WHERE id=?", (cid,), True)
+        x("DELETE FROM passkey_challenges WHERE id=?", (cid,))
+    if not row or row["kind"] != kind or row["ip"] != ip or row["session_hash"] != session or row["expires"] <= time.time():
+        raise ValueError("Passkey 请求已失效，请重试")
+    return row
 
 def downsample(rows, n=360):
     if len(rows) <= n:
@@ -1155,6 +1208,7 @@ def handle_api(method, path, body, qs):
                     sset("secret", secrets.token_hex(32))
                     x("DELETE FROM auth_sessions")
                     x("DELETE FROM auth_challenges")
+                    x("DELETE FROM passkey_challenges")
                     DB.commit()
                 except Exception:
                     DB.rollback()
@@ -1243,7 +1297,8 @@ class Handler(BaseHTTPRequestHandler):
         if len(self.headers.get_all("Content-Length", [])) > 1 or not re.fullmatch(r"\d{1,10}", size) or self.headers.get("Transfer-Encoding"):
             raise ValueError("请求长度无效")
         n = int(size)
-        limit = 4096 if urllib.parse.urlsplit(self.path).path.endswith("/api/login") else 4_000_000
+        path = urllib.parse.urlsplit(self.path).path
+        limit = 4096 if path.endswith("/api/login") else 65536 if "/api/passkey/" in path else 4_000_000
         if n > limit:
             raise ValueError("请求内容过大")
         raw = self.rfile.read(n) if n else b""
@@ -1310,6 +1365,137 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.route("POST")
 
+    def passkey(self, method, path, body, cookie_path):
+        op = path.removeprefix("/api/passkey/")
+        known = {"status", "list", "register/options", "register/verify", "login/options", "login/verify", "delete"}
+        if op not in known:
+            return self._json({"ok": False, "error": "not found"}, 404)
+        if method != ("GET" if op in ("status", "list") else "POST"):
+            return self._json({"ok": False, "error": "method not allowed"}, 405)
+        if op not in ("status", "login/options", "login/verify") and not self._authed():
+            return self._json({"ok": False, "error": "unauthorized"}, 401)
+        if op == "status":
+            try:
+                origin, rp_id = passkey_config()
+                enabled = bool(q("SELECT id FROM passkeys WHERE rp_id=? LIMIT 1", (rp_id,), True))
+                return self._json({"ok": True, "available": True, "enabled": enabled, "origin": origin})
+            except ValueError as error:
+                return self._json({"ok": True, "available": False, "enabled": False, "reason": str(error)})
+        if op == "list":
+            return self._json({"ok": True, "passkeys": q("SELECT id,rp_id,name,created,last_used FROM passkeys ORDER BY created DESC")})
+        ip = self._ip()
+        kind = "passkey_login" if op == "login/verify" else "passkey_options" if op == "login/options" else "passkey_manage"
+        attempt, retry = reserve_auth_attempt(ip, kind)
+        if retry:
+            return self._json({"ok": False, "error": "请求过于频繁，请 %d 秒后重试" % retry}, 429, {"Retry-After": str(retry)})
+        token, remember = None, False
+        try:
+            if op != "delete":
+                origin, rp_id = passkey_config()
+                if self.headers.get("Origin") != origin:
+                    raise ValueError("请通过设置中的面板对外地址使用 Passkey：" + origin)
+            registering = op.startswith("register/")
+            session = session_hash(self._session_token()) if registering else ""
+            challenge = None
+            if op.endswith("/verify"):
+                challenge = take_passkey_challenge(body.get("challenge_id"), "register" if registering else "login", ip, session)
+            with LOCK:
+                DB.execute("BEGIN IMMEDIATE")
+                try:
+                    if (registering or op == "delete") and not check_session(self._session_token()):
+                        raise ValueError("登录已失效，请重新登录")
+                    if op != "delete" and passkey_config() != (origin, rp_id):
+                        raise ValueError("面板域名配置已变化，请重新发起 Passkey 操作")
+                    if op in ("register/options", "delete"):
+                        pw = body.get("current_password")
+                        if not isinstance(pw, str) or not 0 < len(pw) <= 128 or not check_pw(pw, sget("admin_pass")):
+                            raise ValueError("当前密码不正确")
+                    if op == "delete":
+                        cid = body.get("id")
+                        if not isinstance(cid, str) or not q("SELECT id FROM passkeys WHERE id=?", (cid,), True):
+                            raise ValueError("Passkey 不存在或已移除")
+                        x("DELETE FROM passkeys WHERE id=?", (cid,))
+                        x("DELETE FROM passkey_challenges")
+                        x("DELETE FROM auth_sessions WHERE token_hash<>?", (session_hash(self._session_token()),))
+                        result = {"ok": True, "msg": "已移除 Passkey，其他设备需重新登录"}
+                    elif op.endswith("/options"):
+                        if registering:
+                            if q("SELECT COUNT(*) n FROM passkeys", one=True)["n"] >= 20:
+                                raise ValueError("最多绑定 20 个 Passkey，请先移除不用的凭据")
+                            extra = {"name": str(body.get("name") or "我的设备").strip()[:64] or "我的设备"}
+                        else:
+                            if not q("SELECT id FROM passkeys WHERE rp_id=? LIMIT 1", (rp_id,), True):
+                                raise ValueError("尚未绑定此域名的 Passkey，请先用密码登录后在设置中添加")
+                            extra = {"remember": body.get("remember", True) is True}
+                        cid, value = make_passkey_challenge("register" if registering else "login", ip, session, origin, rp_id, extra)
+                        if registering:
+                            options = wa.generate_registration_options(
+                                rp_id=rp_id, rp_name="MinerHubX", user_name="admin", user_display_name="MinerHubX 管理员",
+                                user_id=wa.base64url_to_bytes(sget("passkey_user_id")), challenge=value, timeout=120000,
+                                authenticator_selection=wa_types.AuthenticatorSelectionCriteria(
+                                    resident_key=wa_types.ResidentKeyRequirement.REQUIRED, require_resident_key=True,
+                                    user_verification=wa_types.UserVerificationRequirement.REQUIRED),
+                                exclude_credentials=[wa_types.PublicKeyCredentialDescriptor(id=wa.base64url_to_bytes(row["id"]))
+                                                     for row in q("SELECT id FROM passkeys WHERE rp_id=?", (rp_id,))])
+                        else:
+                            options = wa.generate_authentication_options(rp_id=rp_id, challenge=value, timeout=120000,
+                                user_verification=wa_types.UserVerificationRequirement.REQUIRED)
+                        result = {"ok": True, "challenge_id": cid, "options": json.loads(wa.options_to_json(options))}
+                    else:
+                        if challenge["expires"] <= time.time() or challenge["generation"] != session_hash("passkey-generation") or challenge["origin"] != origin or challenge["rp_id"] != rp_id:
+                            raise ValueError("Passkey 请求已失效，请重新发起")
+                        credential = body.get("credential")
+                        if not isinstance(credential, dict):
+                            raise ValueError("Passkey 响应无效")
+                        if registering:
+                            if q("SELECT COUNT(*) n FROM passkeys", one=True)["n"] >= 20:
+                                raise ValueError("最多绑定 20 个 Passkey")
+                            try:
+                                verified = wa.verify_registration_response(credential=credential, expected_challenge=challenge["challenge"],
+                                    expected_rp_id=rp_id, expected_origin=origin, require_user_verification=True)
+                            except Exception:
+                                raise ValueError("Passkey 注册验证失败，请重新发起") from None
+                            cid = base64.urlsafe_b64encode(verified.credential_id).decode().rstrip("=")
+                            if q("SELECT id FROM passkeys WHERE id=?", (cid,), True):
+                                raise ValueError("此 Passkey 已绑定")
+                            extra = json.loads(challenge["extra"])
+                            x("INSERT INTO passkeys(id,rp_id,public_key,sign_count,name,created) VALUES(?,?,?,?,?,?)",
+                              (cid, rp_id, verified.credential_public_key, verified.sign_count, extra["name"], int(time.time())))
+                            result = {"ok": True, "msg": "Passkey 已绑定，下次可直接使用 Passkey 登录"}
+                        else:
+                            cid = credential.get("id")
+                            row = q("SELECT * FROM passkeys WHERE id=? AND rp_id=?", (cid, rp_id), True) if isinstance(cid, str) and len(cid) <= 2048 else None
+                            if not row:
+                                raise ValueError("Passkey 登录验证失败")
+                            try:
+                                handle = (credential.get("response") or {}).get("userHandle")
+                                if handle is not None and wa.base64url_to_bytes(handle) != wa.base64url_to_bytes(sget("passkey_user_id")):
+                                    raise ValueError("user handle mismatch")
+                                verified = wa.verify_authentication_response(credential=credential, expected_challenge=challenge["challenge"],
+                                    expected_rp_id=rp_id, expected_origin=origin, credential_public_key=row["public_key"],
+                                    credential_current_sign_count=row["sign_count"], require_user_verification=True)
+                            except Exception:
+                                raise ValueError("Passkey 登录验证失败，请重新发起") from None
+                            x("UPDATE passkeys SET sign_count=?,last_used=? WHERE id=?", (verified.new_sign_count, int(time.time()), cid))
+                            remember = json.loads(challenge["extra"])["remember"] is True
+                            token = make_session(remember)
+                            x("DELETE FROM auth_attempts WHERE ip=? AND kind='login'", (ip,))
+                            x("DELETE FROM auth_challenges WHERE ip=?", (ip,))
+                            result = {"ok": True}
+                    if op != "login/options":
+                        x("UPDATE auth_attempts SET success=1 WHERE id=?", (attempt,))
+                        x("DELETE FROM auth_attempts WHERE kind=? AND ip=? AND success=0 AND id<?", (kind, ip, attempt))
+                    DB.commit()
+                except Exception:
+                    DB.rollback()
+                    raise
+            if op in ("register/verify", "delete", "login/verify"):
+                add_event(None, "info", "Passkey：%s（IP %s）" % ({"register/verify": "绑定成功", "delete": "移除成功", "login/verify": "登录成功"}[op], ip), notify=False)
+            headers = {"Set-Cookie": self._cookie(token, cookie_path, remember)} if token else None
+            return self._json(result, headers=headers)
+        except ValueError as error:
+            return self._json({"ok": False, "error": str(error)}, 400)
+
     def route(self, method):
         u = urllib.parse.urlparse(self.path)
         path, qs = u.path, urllib.parse.parse_qs(u.query)
@@ -1338,6 +1524,8 @@ class Handler(BaseHTTPRequestHandler):
                 path, cookie_path = path[len(pre):], pre + "/"
             if method == "POST" and not self._same_origin_post():
                 return self._json({"ok": False, "error": "请求来源或格式无效，请刷新页面后重试"}, 403)
+            if path.startswith("/api/passkey/"):
+                return self.passkey(method, path, body, cookie_path)
             if path == "/api/login/challenge" and method == "GET":
                 ip = self._ip()
                 _, retry = reserve_auth_attempt(ip, "challenge")
@@ -1381,6 +1569,7 @@ class Handler(BaseHTTPRequestHandler):
                 if method != "POST":
                     return self._json({"ok": False, "error": "method not allowed"}, 405)
                 x("DELETE FROM auth_sessions WHERE token_hash=?", (session_hash(self._session_token()),))
+                x("DELETE FROM passkey_challenges WHERE session_hash=?", (session_hash(self._session_token()),))
                 return self._json({"ok": True}, headers={"Set-Cookie": self._cookie("", cookie_path)})
             if path.startswith("/api/"):
                 if not self._authed():
@@ -1428,11 +1617,25 @@ def cli():
                 x("DELETE FROM auth_sessions")
                 x("DELETE FROM auth_attempts")
                 x("DELETE FROM auth_challenges")
+                x("DELETE FROM passkey_challenges")
                 DB.commit()
             except Exception:
                 DB.rollback()
                 raise
         print("管理员密码已更新")
+    elif len(sys.argv) >= 2 and sys.argv[1] == "passkeys-reset":
+        with LOCK:
+            DB.execute("BEGIN IMMEDIATE")
+            try:
+                x("DELETE FROM passkeys")
+                x("DELETE FROM passkey_challenges")
+                x("DELETE FROM auth_sessions")
+                sset("secret", secrets.token_hex(32))
+                DB.commit()
+            except Exception:
+                DB.rollback()
+                raise
+        print("所有 Passkey 已移除，全部登录会话已撤销；可使用管理员密码重新登录")
     elif len(sys.argv) >= 3 and sys.argv[1] == "entrance":
         v = sys.argv[2].strip().strip("/")
         if v.lower() in ("off", "none", "-"):

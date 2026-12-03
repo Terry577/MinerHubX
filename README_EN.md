@@ -43,7 +43,7 @@ HiveOS started charging extra, while a small farm only needs a handful of things
 
 MinerHubX is **one Python file for the dashboard and one Python file for the rig agent**. You run it on your own server, so all data stays with you: no subscription and no third party in between.
 
-- The dashboard and agent use **only the Python 3 standard library**: no pip, no Docker, no database server (everything lives in a single SQLite file).
+- The core dashboard and agent use the Python standard library: no Docker or database server (data lives in SQLite). Passkeys in 1.0.4 use `webauthn`, installed automatically in an isolated Python environment by the dashboard installer. The agent gains no dependencies.
 - For rigs there is **MinerHubX OS**, a minimal Ubuntu Server 24.04 with the NVIDIA driver, SRBMiner-MULTI and the agent built in. Flash it to a USB stick and boot.
 - Out of the box it mines **Quantus (algorithm `quantus`)** and **Pearl (algorithm `pearlhash`)** with SRBMiner-MULTI. Any other algorithm supported by SRBMiner can be entered in a flight sheet.
 
@@ -58,7 +58,7 @@ MinerHubX is **one Python file for the dashboard and one Python file for the rig
 | **Scheduler** | Power on, power off, start/stop mining or reboot at set times on chosen weekdays; one-click "daytime mining" template; power-on uses the motherboard RTC alarm plus WOL as a fallback |
 | **Watchdog** | Restarts a crashed miner; restarts the miner after N minutes of zero hashrate; reboots the system if that keeps failing; stops on over-temperature and resumes when cool; detects lost GPUs; forces a reboot via sysrq if the system hangs |
 | **Telegram** | Unexpected offline, back online, over-temperature, lost GPU, watchdog actions, hashrate drop, scheduler results, daily report; **bot commands**: `/status` `/rig` `/report` `/mine` `/stop` `/restart` `/reboot` `/shutdown` `/wake` `/mute` |
-| **Security** | Secret URL suffix (security entrance) against scanning and brute force; login rate limiting; rigs authenticate with a Farm Key |
+| **Security** | Secret URL suffix; login throttling and CAPTCHA; Passkey sign-in; 30-day remembered sessions and revocation; rigs authenticate with a Farm Key |
 | **Offline tolerance** | If the dashboard or network goes down, rigs keep mining with their last configuration |
 
 ## Screenshots
@@ -94,7 +94,7 @@ MinerHubX is **one Python file for the dashboard and one Python file for the rig
 
 ## Step 1: Deploy the dashboard
 
-Any Ubuntu / Debian machine works: a small LAN box, one of your rigs, or a VPS. It only needs Python 3 and uses very few resources.
+Use an Ubuntu / Debian machine: a small LAN box, one of your rigs, or a VPS. Full functionality requires Python 3.10+ (included in Ubuntu 22.04/24.04). The installer sets up the Passkey dependency automatically.
 
 ```bash
 # 1. Get the code
@@ -304,6 +304,12 @@ The bot only answers the chat ID you configured. If your server cannot reach Tel
 | `mh update-srb [URL]` | Upgrade SRBMiner |
 
 ## Security
+
+**1.0.4 Passkeys:** Configure a fixed HTTPS domain and save it as the dashboard public URL under Settings. Under **Settings → Passkey**, enter the current password, name the device, and add a passkey using the device's fingerprint, face, or PIN verification. Next time, choose **Sign in with Passkey**; the 30-day remember option still applies. You can bind multiple devices and see last-used times. Removing a credential requires the current password and revokes other devices' sessions. Passkey sign-in does not require an image CAPTCHA; password sign-in retains its existing CAPTCHA and rate limits.
+
+Upgrade by rerunning `sudo bash server/install-server.sh` (append your existing port if customized). The installer configures a virtual environment and installs `server/requirements.txt`. For manual deployment with Python 3.10+, run `python3 -m venv .venv`, `.venv/bin/python -m pip install -r server/requirements.txt`, then `.venv/bin/python server/server.py`.
+
+Passkeys are domain-bound and unavailable over ordinary HTTP or IP addresses; development on `http://localhost` is supported. Changing domains requires registering again. If a device is lost, sign in with the admin password and remove its credential. To remove every passkey and revoke every session, run `sudo MINERHUB_DATA=/opt/minerhub-server/data /opt/minerhub-server/venv/bin/python /opt/minerhub-server/server.py passkeys-reset` on the server. Changing the password alone preserves registered passkeys. References: [WebAuthn](https://www.w3.org/TR/webauthn-3/) and [Duo Labs py_webauthn](https://duo-labs.github.io/py_webauthn/).
 
 In 1.0.3, three failed logins from one IP within ten minutes require a single-use image CAPTCHA; eight failures block further attempts until that window clears. Across all IPs, 20 failed/pending logins per minute trigger CAPTCHA and 50 trigger throttling. Challenges expire after three minutes and are bound to the source IP. Rate-limit records persist in SQLite across restarts.
 

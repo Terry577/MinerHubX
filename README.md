@@ -41,7 +41,7 @@ HiveOS 开始额外收费，而小矿场真正需要的功能其实不多：看�
 
 MinerHubX 用**一个 Python 文件做面板，一个 Python 文件做矿机 Agent**，部署在你自己的服务器上。数据全部在你手里，没有订阅费，也不经过任何第三方。
 
-- 面板和 Agent **只用 Python 3 标准库**，不需要 pip、Docker 或数据库服务（数据存在一个 SQLite 文件里）。
+- 基础面板和 Agent 使用 Python 标准库，不需要 Docker 或数据库服务（数据存在 SQLite 文件里）。1.0.4 的 Passkey 使用 `webauthn` 校验库，面板安装脚本会自动在独立 Python 环境中安装；Agent 不增加依赖。
 - 矿机端提供现成的 **MinerHubX OS**：基于 Ubuntu Server 24.04，集成 NVIDIA 驱动、SRBMiner-MULTI 和 Agent，刻进 U 盘就能开机挖矿。
 - 当前支持用 SRBMiner-MULTI 挖 **Quantus（算法 `quantus`）** 和 **Pearl（算法 `pearlhash`）**，飞行表里也可以填其它 SRBMiner 支持的算法。
 - 飞行表可选矿工程序：SRBMiner-MULTI、LDMiner（Quantus 0 抽水）、**WildRig Multi**（Pearl 0 抽水，配合 pearlhash.xyz 矿池）。选 WildRig 时 Agent 会自动从作者 GitHub 下载 Linux 版。
@@ -57,7 +57,7 @@ MinerHubX 用**一个 Python 文件做面板，一个 Python 文件做矿机 Age
 | **定时任务** | 每天/每周指定时间开机、关机、启动/停止挖矿、重启；「白天挖矿」模板一键生成；定时开机用主板 RTC 闹钟 + WOL 双重保障 |
 | **看门狗** | 矿工崩溃自动拉起；零算力 N 分钟重启矿工；反复无效则重启系统；超温停机、降温自动恢复；掉卡检测；系统卡死时用 sysrq 强制重启 |
 | **Telegram** | 意外离线、恢复在线、超温、掉卡、看门狗动作、算力明显下降、定时任务结果、每日日报；**机器人命令**：`/status` `/rig` `/report` `/mine` `/stop` `/restart` `/reboot` `/shutdown` `/wake` `/mute` |
-| **安全** | 面板地址加随机后缀（安全入口）防扫描爆破；登录失败限速；Farm Key 鉴权矿机 |
+| **安全** | 安全入口后缀；登录失败限速与验证码；Passkey 通行密钥登录；30 天保持登录与会话撤销；Farm Key 鉴权矿机 |
 | **断网容错** | 面板挂了或断网，矿机照常按最后一次配置继续挖 |
 
 ## 截图
@@ -93,7 +93,7 @@ MinerHubX 用**一个 Python 文件做面板，一个 Python 文件做矿机 Age
 
 ## 第一步：部署面板
 
-面板可以装在任意一台 Ubuntu / Debian 机器上：局域网小主机、其中一台矿机，或者一台 VPS 都行。它只需要 Python 3，资源占用很小。
+面板可以装在 Ubuntu / Debian 上：局域网小主机、其中一台矿机，或者 VPS 都行。完整功能需要 Python 3.10+（Ubuntu 22.04/24.04 自带），安装脚本自动安装 Passkey 依赖，资源占用很小。
 
 ```bash
 # 1. 下载项目
@@ -307,6 +307,12 @@ WildRig 的锁核心 / 锁显存 / 功耗墙由 Agent 在启动前用 `nvidia-sm
 | `mh update-srb [URL]` | 升级 SRBMiner |
 
 ## 安全建议
+
+**1.0.4 Passkey：**先将面板配置为固定的 HTTPS 域名，并在【设置 → 基础 → 面板对外地址】保存该地址。然后在【设置 → Passkey 通行密钥】输入当前密码、填写设备名称并添加，按设备提示完成指纹、面容或 PIN 验证。之后可在登录页选择【使用 Passkey 登录】，同样支持保持登录 30 天。可以绑定多个设备、查看最近使用时间，移除时需再次确认当前密码，其他设备的会话会撤销。Passkey 登录不额外要求图形验证码；密码登录仍保留原来的限速与验证码机制。
+
+升级至 1.0.4 请重新运行 `sudo bash server/install-server.sh`（自定义端口请在末尾填写原端口），安装脚本会配置虚拟环境和 `server/requirements.txt` 中的依赖。手动部署则需 Python 3.10+，使用 `python3 -m venv .venv`、`.venv/bin/python -m pip install -r server/requirements.txt` 后，通过 `.venv/bin/python server/server.py` 启动。
+
+Passkey 绑定域名，普通 HTTP / IP 地址不可用；开发环境支持 `http://localhost`。更换域名需要重新绑定。设备丢失可使用管理员密码登录并移除对应凭据；必要时在面板服务器执行 `sudo MINERHUB_DATA=/opt/minerhub-server/data /opt/minerhub-server/venv/bin/python /opt/minerhub-server/server.py passkeys-reset` 移除全部 Passkey 并撤销全部会话。普通改密不删除已绑定的 Passkey。实现参考 [WebAuthn 标准](https://www.w3.org/TR/webauthn-3/) 和 [Duo Labs py_webauthn](https://duo-labs.github.io/py_webauthn/)。
 
 1.0.3 的登录防护：同一 IP 在 10 分钟内连续失败 3 次后要求一次性图形验证码，失败 8 次后限速至窗口结束；全站每分钟最多允许 50 次失败 / 待验证登录，超过 20 次时提前要求验证码。验证码 3 分钟有效且绑定来源 IP。限速记录保存在 SQLite，服务重启不会清零。
 

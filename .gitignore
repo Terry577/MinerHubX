@@ -1,5 +1,7 @@
 __pycache__/
 *.pyc
+venv/
+.venv/
 # 面板数据 / dashboard data
 data/
 *.db

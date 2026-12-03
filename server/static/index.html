@@ -66,6 +66,9 @@ header{position:sticky;top:0;z-index:20;background:var(--header);backdrop-filter
 .challenge-row img{display:block;width:150px;height:45px}
 .login-hint{font-size:12px;color:var(--muted);margin:8px 0;min-height:18px}
 .remember-login{display:flex;gap:8px;align-items:center;margin:12px 0;color:var(--muted);font-size:13px}
+.passkey-entry{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}
+.passkey-entry>div{min-width:0;overflow-wrap:anywhere}.passkey-entry small{display:block;color:var(--muted);margin-top:4px;font-size:12px}
+.passkey-entry .btn{flex:none}
 .hwrap{max-width:1500px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .logo{display:flex;align-items:center;gap:9px;font-weight:700;font-size:17px;letter-spacing:.3px}
 .logo svg{width:24px;height:24px}
@@ -175,9 +178,9 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
 .note{background:var(--note-bg);border:1px solid var(--note-line);color:var(--note-text);border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:14px}
 
 /* login + toast */
-#login{position:fixed;inset:0;z-index:100;background:radial-gradient(ellipse at top,var(--login-glow) 0%,var(--bg) 55%);display:none;align-items:center;justify-content:center;padding:20px;overflow:auto}
+#login{position:fixed;inset:0;z-index:100;background:radial-gradient(ellipse at top,var(--login-glow) 0%,var(--bg) 55%);display:none;align-items:flex-start;justify-content:center;padding:20px;overflow:auto}
 #login.on{display:flex}
-#login .box{width:min(360px,100%);background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:28px}
+#login .box{width:min(360px,100%);background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:28px;margin:auto 0;flex:none}
 #login .logo{justify-content:center;font-size:22px;margin-bottom:20px}
 #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
 .tm{background:var(--panel2);border:1px solid var(--line2);border-radius:9px;padding:9px 16px;box-shadow:0 8px 30px rgba(0,0,0,.2);font-size:13.5px;max-width:calc(100vw - 32px);overflow-wrap:anywhere}
@@ -242,6 +245,8 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
   <label class="remember-login"><input type="checkbox" id="lremember" checked>保持登录 30 天（仅在自己的设备勾选）</label>
   <div class="login-hint" id="loginHint" role="status" aria-live="polite"></div>
   <button class="btn primary" style="width:100%" id="lbtn">登录</button>
+  <button class="btn" style="width:100%;margin-top:8px" id="passkeyLogin" type="button" disabled>使用 Passkey 登录</button>
+  <div class="login-hint" id="passkeyLoginHint" role="status"></div>
   <div class="muted" style="font-size:12px;margin-top:12px;text-align:center">忘记密码：在面板服务器执行 server.py passwd 新密码</div>
   <div class="login-theme"><button class="btn sm" type="button" data-theme-toggle>切换主题</button></div>
 </div></div>
@@ -333,11 +338,74 @@ function rigSum(r){
 const STATE_TXT={off:'离线',hot:'超温停机',mining:'挖矿中',zero:'启动中/零算力',stopped:'已停止'};
 
 /* ---------------------------------------------------------- login */
-let loginBusy=false, captchaLoading=false, loginCaptchaId='', loginCaptchaRequired=false, challengeRequest=0;
+let loginBusy=false, passkeyLoginBusy=false, passkeyLoginReady=false, captchaLoading=false, loginCaptchaId='', loginCaptchaRequired=false, challengeRequest=0;
 function syncLoginButton(){
-  $('#lbtn').disabled=loginBusy||captchaLoading||(loginCaptchaRequired&&!loginCaptchaId);
+  $('#lbtn').disabled=loginBusy||passkeyLoginBusy||captchaLoading||(loginCaptchaRequired&&!loginCaptchaId);
   $('#lbtn').textContent=loginBusy?'登录中…':'登录';
-  $('#captchaRefresh').disabled=loginBusy||captchaLoading;
+  $('#captchaRefresh').disabled=loginBusy||passkeyLoginBusy||captchaLoading;
+  $('#passkeyLogin').disabled=loginBusy||passkeyLoginBusy||!passkeyLoginReady;
+  $('#passkeyLogin').textContent=passkeyLoginBusy?'等待设备验证…':'使用 Passkey 登录';
+}
+function supportsPasskeys(){ return window.isSecureContext&&!!window.PublicKeyCredential&&!!navigator.credentials; }
+function passkeyReason(status){
+  if(!supportsPasskeys()) return 'Passkey 需要支持的浏览器和 HTTPS 域名。';
+  if(!status.available) return status.reason||'Passkey 暂不可用';
+  if(status.origin!==location.origin) return '请通过 '+status.origin+' 使用 Passkey。';
+  return '';
+}
+async function loadPasskeyLogin(){
+  try{
+    const status=await api('passkey/status'), reason=passkeyReason(status);
+    passkeyLoginReady=!reason&&status.enabled;
+    $('#passkeyLoginHint').textContent=reason||(!status.enabled?'首次使用请先用密码登录，在设置中绑定 Passkey。':'通过指纹、面容、设备 PIN 或安全密钥登录。');
+  }catch(e){ passkeyLoginReady=false; $('#passkeyLoginHint').textContent='Passkey 状态暂时不可用，可使用密码登录。'; }
+  syncLoginButton();
+}
+function passkeyBytes(value){
+  const text=value.replace(/-/g,'+').replace(/_/g,'/');
+  return Uint8Array.from(atob(text+'='.repeat((4-text.length%4)%4)),c=>c.charCodeAt(0));
+}
+function passkeyBase64(value){
+  let text=''; for(const byte of new Uint8Array(value)) text+=String.fromCharCode(byte);
+  return btoa(text).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function passkeyOptions(options, create){
+  const value={...options,challenge:passkeyBytes(options.challenge)};
+  if(create) value.user={...options.user,id:passkeyBytes(options.user.id)};
+  for(const key of ['allowCredentials','excludeCredentials']) if(options[key]) value[key]=options[key].map(c=>({...c,id:passkeyBytes(c.id)}));
+  return value;
+}
+function passkeyResponse(credential){
+  if(!credential) throw new Error('未完成设备验证');
+  const response={clientDataJSON:passkeyBase64(credential.response.clientDataJSON)};
+  for(const key of ['attestationObject','authenticatorData','signature','userHandle']){
+    const value=credential.response[key];
+    if(value!==undefined) response[key]=value===null?null:passkeyBase64(value);
+  }
+  if(credential.response.getTransports) response.transports=credential.response.getTransports();
+  return {id:credential.id,rawId:passkeyBase64(credential.rawId),type:credential.type,response,
+    clientExtensionResults:credential.getClientExtensionResults(),authenticatorAttachment:credential.authenticatorAttachment};
+}
+function passkeyError(error){
+  if(error.name==='NotAllowedError'||error.name==='AbortError') return '设备验证已取消或超时，可重试或使用密码登录。';
+  if(error.name==='InvalidStateError') return '此设备的 Passkey 可能已绑定。';
+  if(error.name==='SecurityError') return '域名或安全连接不匹配，请通过设置中的 HTTPS 地址访问。';
+  return error.message||'Passkey 操作失败';
+}
+function finishLogin(){
+  $('#login').classList.remove('on'); $('#lpw').value=''; $('#lcode').value='';
+  loginCaptchaId=''; loginCaptchaRequired=false; $('#loginCaptcha').hidden=true; refresh(true);
+}
+async function doPasskeyLogin(){
+  if(!passkeyLoginReady||passkeyLoginBusy||loginBusy) return;
+  passkeyLoginBusy=true; syncLoginButton();
+  try{
+    const data=await api('passkey/login/options',{remember:$('#lremember').checked});
+    const credential=await navigator.credentials.get({publicKey:passkeyOptions(data.options,false)});
+    await api('passkey/login/verify',{challenge_id:data.challenge_id,credential:passkeyResponse(credential)});
+    finishLogin();
+  }catch(e){ toast(passkeyError(e),'err'); }
+  finally{ passkeyLoginBusy=false; syncLoginButton(); }
 }
 async function refreshLoginChallenge(){
   const request=++challengeRequest;
@@ -362,23 +430,23 @@ async function refreshLoginChallenge(){
 function showLogin(){
   const shown=$('#login').classList.contains('on');
   $('#login').classList.add('on');
-  if(!shown){ refreshLoginChallenge(); setTimeout(()=>$('#lpw').focus(),50); }
+  if(!shown){ refreshLoginChallenge(); loadPasskeyLogin(); setTimeout(()=>$('#lpw').focus(),50); }
 }
 async function doLogin(){
-  if(loginBusy||captchaLoading) return;
+  if(loginBusy||passkeyLoginBusy||captchaLoading) return;
   if(!$('#lpw').value) return toast('请填写管理员密码','err');
   if(loginCaptchaRequired&&(!loginCaptchaId||!/^\d{5}$/.test($('#lcode').value))) return toast('请填写 5 位数字验证码','err');
   loginBusy=true; syncLoginButton();
   try{
     await api('login',{password:$('#lpw').value,remember:$('#lremember').checked,captcha_id:loginCaptchaId,captcha:$('#lcode').value});
-    $('#login').classList.remove('on'); $('#lpw').value=''; $('#lcode').value=''; loginCaptchaId='';
-    refresh(true);
+    finishLogin();
   }catch(e){ toast(e.message,'err'); await refreshLoginChallenge(); }
   finally{ loginBusy=false; syncLoginButton(); }
 }
 $('#lbtn').onclick=doLogin; $('#lpw').onkeydown=e=>{ if(e.key==='Enter') doLogin(); };
 $('#lcode').onkeydown=e=>{ if(e.key==='Enter') doLogin(); };
 $('#captchaRefresh').onclick=refreshLoginChallenge;
+$('#passkeyLogin').onclick=doPasskeyLogin;
 $('#logout').onclick=async()=>{
   try{ await api('logout',{}); }catch(e){ return toast(e.message,'err'); }
   S.st=null; S.farm=null; S.sel.clear(); closeRig(); $('#main').innerHTML=''; $('#chips').innerHTML=''; showLogin();
@@ -407,6 +475,7 @@ function renderTab(){
   if (S.tab==='settings' && $('#main').contains(document.activeElement) && document.activeElement.tagName==='INPUT') return;
   $('#main').innerHTML=f();
   if (S.tab==='rigs') bindRigs();
+  if (S.tab==='settings') loadPasskeySettings();
 }
 
 /* ---------------------------------------------------------- 矿机列表 */
@@ -779,6 +848,60 @@ function evTable(evs, withRig){
 async function loadEvents(){ try{ const j=await api('events'); const b=$('#evbox'); if(b) b.innerHTML=evTable(j.events,true); }catch(e){} }
 
 /* ---------------------------------------------------------- 设置 */
+function vPasskeys(){
+  return `<div class="card"><h2 style="margin-bottom:10px">Passkey 通行密钥</h2>
+    <p class="muted" style="font-size:13px">用指纹、面容、设备 PIN 或安全密钥登录。密码登录仍可用于恢复。</p>
+    <div id="pkStatus" class="login-hint" role="status">正在读取 Passkey 状态…</div>
+    <div class="f"><label for="pkName">设备名称</label><input id="pkName" maxlength="64" placeholder="例如：我的 iPhone / MacBook"></div>
+    <div class="f"><label for="pkPassword">当前管理员密码（绑定时确认）</label><input id="pkPassword" type="password" autocomplete="current-password" maxlength="128"></div>
+    <button class="btn primary" id="pkAdd" onclick="registerPasskey()" disabled>添加 Passkey</button>
+    <div id="pkList" style="margin-top:14px"></div></div>`;
+}
+async function loadPasskeySettings(){
+  try{
+    const [status,data]=await Promise.all([api('passkey/status'),api('passkey/list')]);
+    const box=$('#pkList'); if(!box||S.tab!=='settings') return;
+    const reason=passkeyReason(status);
+    $('#pkStatus').textContent=reason||('绑定域名：'+new URL(status.origin).hostname+'。添加时请在设备上完成身份验证。');
+    $('#pkAdd').disabled=!!reason;
+    box.replaceChildren();
+    if(!data.passkeys.length){ const empty=document.createElement('p'); empty.className='muted'; empty.textContent='还没有绑定 Passkey。'; box.appendChild(empty); }
+    data.passkeys.forEach(key=>{
+      const row=document.createElement('div'); row.className='passkey-entry';
+      const info=document.createElement('div'), name=document.createElement('b'), detail=document.createElement('small');
+      name.textContent=key.name;
+      detail.textContent=key.rp_id+' · 添加于 '+tm(key.created)+' · '+(key.last_used?'最近使用 '+ago(key.last_used):'尚未使用');
+      info.append(name,detail);
+      const remove=document.createElement('button'); remove.className='btn sm danger'; remove.textContent='移除';
+      remove.onclick=()=>removePasskey(key.id,key.name);
+      row.append(info,remove); box.appendChild(row);
+    });
+  }catch(e){ if($('#pkStatus')) $('#pkStatus').textContent=e.message; }
+}
+async function registerPasskey(){
+  const button=$('#pkAdd'); if(!button||button.disabled) return;
+  const name=$('#pkName').value.trim(), password=$('#pkPassword').value;
+  if(!password) return toast('请填写当前管理员密码以确认绑定','err');
+  button.disabled=true; button.textContent='等待设备验证…';
+  try{
+    const data=await api('passkey/register/options',{name,current_password:password});
+    $('#pkPassword').value='';
+    const credential=await navigator.credentials.create({publicKey:passkeyOptions(data.options,true)});
+    await act('passkey/register/verify',{challenge_id:data.challenge_id,credential:passkeyResponse(credential)},'Passkey 已绑定');
+    if($('#pkName')) $('#pkName').value='';
+  }catch(e){ toast(passkeyError(e),'err'); }
+  finally{ button.textContent='添加 Passkey'; if($('#pkPassword')) $('#pkPassword').value=''; await loadPasskeySettings(); }
+}
+function removePasskey(id,name){
+  openModal('移除 Passkey',`<p>移除「${esc(name)}」后，此凭据无法继续登录，其他设备的登录会话也会撤销。</p>
+    <div class="f"><label for="pkRemovePassword">请输入当前管理员密码确认</label><input id="pkRemovePassword" type="password" autocomplete="current-password" maxlength="128"></div>`,
+    async()=>{
+      const password=$('#pkRemovePassword').value;
+      if(!password) return toast('请填写当前管理员密码','err');
+      await act('passkey/delete',{id,current_password:password},'Passkey 已移除');
+      closeModal(); await loadPasskeySettings();
+    },'确认移除');
+}
 function vSettings(){
   const s=S.st.settings, url=(s.public_url||location.origin).replace(/\/$/,'');
   const cmd=`curl -fsSL ${url}/dl/install-agent.sh | sudo bash -s -- ${url} ${s.farm_key}`;
@@ -801,6 +924,7 @@ function vSettings(){
      <div class="frow">${inp('wd_zero_min','零算力 N 分钟重启矿工','','number')}${inp('wd_max_restarts','1 小时内重启矿工 N 次后重启系统','','number')}</div>
      <div class="f"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="g_wd_reboot" ${s.wd_reboot==='1'?'checked':''}> 允许看门狗自动重启系统（零算力 / 掉卡，每台每天最多 3 次）</label></div>
      <button class="btn primary" onclick="saveSet(['temp_crit','temp_resume','wd_zero_min','wd_max_restarts','wd_reboot'])">保存</button></div>
+   ${vPasskeys()}
    ${vTelegram(s, inp)}
    <div class="card"><h2 style="margin-bottom:12px">修改管理员密码</h2>
      <div class="f"><label for="g_current_pw">当前密码</label><input id="g_current_pw" type="password" autocomplete="current-password" maxlength="128"></div>

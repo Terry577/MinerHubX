@@ -1,0 +1,2 @@
+# Passkey signature / attestation verification (Duo Labs py_webauthn).
+webauthn==3.0.1
