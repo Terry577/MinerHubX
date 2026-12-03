@@ -88,8 +88,12 @@ header{position:sticky;top:0;z-index:20;background:var(--header);backdrop-filter
 .wallet-fee-option.selected{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok);background:var(--panel2)}.wallet-fee-option.selected b{color:var(--ok)}
 .wallet-fee-option:disabled{cursor:wait;opacity:.6}.wallet-fee-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
 .wallet-fee-help{font-size:12px;line-height:1.7}.wallet-fee-advanced{margin-top:12px;font-size:12px}.wallet-fee-advanced .f{margin-top:10px}.wallet-send-button{width:100%;white-space:normal}
+.wallet-auto-card{margin-top:20px}.wallet-auto-current{padding:14px;background:var(--bg2);border:1px solid var(--line);border-radius:8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.wallet-auto-current>div{display:grid;gap:5px;min-width:0}.wallet-auto-current>div:first-child{grid-column:1/-1}.wallet-auto-current label{font-size:12px}
+.wallet-auto-edit{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}.wallet-auto-edit summary{cursor:pointer;font-weight:600}.wallet-auto-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 @media(max-width:700px){.wallet-metrics{grid-template-columns:minmax(0,1fr)}.wallet-receive{flex-direction:column;align-items:stretch}.wallet-qr{align-self:center}.wallet-txid{min-width:160px}}
 @media(max-width:500px){.wallet-sync-stages{grid-template-columns:minmax(0,1fr)}.wallet-sync-stages>div{grid-template-columns:1fr auto}.wallet-sync-stages small{grid-column:1/-1}.wallet-progress-number{font-size:15px}}
+@media(max-width:500px){.wallet-auto-fields,.wallet-auto-current{grid-template-columns:minmax(0,1fr)}}
 .hwrap{max-width:1500px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .logo{display:flex;align-items:center;gap:9px;font-weight:700;font-size:17px;letter-spacing:.3px}
 .logo svg{width:24px;height:24px}
@@ -185,10 +189,10 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
 /* modal */
 .modal{position:fixed;inset:0;z-index:60;display:none;align-items:flex-start;justify-content:center;background:rgba(0,0,0,.6);padding:5vh 16px;overflow:auto}
 .modal.on{display:flex}
-.mbox{background:var(--panel);border:1px solid var(--line2);border-radius:12px;width:min(640px,100%);box-shadow:0 20px 60px rgba(0,0,0,.5)}
-.mbox h3{margin:0;padding:14px 18px;border-bottom:1px solid var(--line);font-size:15px}
-.mbody{padding:16px 18px}
-.mfoot{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px}
+.mbox{background:var(--panel);border:1px solid var(--line2);border-radius:12px;width:min(640px,100%);box-shadow:0 20px 60px rgba(0,0,0,.5);display:flex;flex-direction:column;max-height:90vh;max-height:90dvh;overflow:hidden}
+.mbox h3{margin:0;padding:14px 18px;border-bottom:1px solid var(--line);font-size:15px;flex-shrink:0}
+.mbody{padding:16px 18px;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.mfoot{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px;flex-shrink:0}
 .f{margin-bottom:12px}
 .f>label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:4px}
 .f .hint{font-size:11.5px;color:var(--dim);margin-top:3px}
@@ -247,7 +251,7 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
   .drawer{width:100%;height:100dvh}.dhead{padding:12px;gap:8px}.dhead h3{font-size:16px;overflow-wrap:anywhere;max-width:85%}
   .dhead>.muted{flex-basis:calc(100% - 30px);overflow-wrap:anywhere}.subtabs{padding:0 6px}.subtabs a{padding:12px 10px;white-space:nowrap}
   .dbody{padding:12px 12px 32px}.card{min-width:0}.grid2{grid-template-columns:minmax(0,1fr)}
-  .modal{padding:16px 10px}.mbody{padding:14px}.mfoot{padding:12px}.mbox{max-width:100%}
+  .modal{padding:16px 10px}.mbody{padding:14px}.mfoot{padding:12px}.mbox{max-width:100%;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px)}
   .tbl th{white-space:nowrap}.tbl{overscroll-behavior-x:contain}
   #login .box{padding:24px 20px}.empty{padding:35px 16px}
 }
@@ -765,7 +769,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='tcmd
 
 /* ---------------------------------------------------------- 弹窗 */
 let mHandler=null;
-function openModal(title, html, onOk, okText){ clearWalletSecret(); $('#mtitle').textContent=title; $('#mbody').innerHTML=html; $('#mok').textContent=okText||'保存'; mHandler=onOk; $('#modal').classList.add('on'); }
+function openModal(title, html, onOk, okText){ clearWalletSecret(); $('#mtitle').textContent=title; $('#mbody').innerHTML=html; $('#mbody').scrollTop=0; $('#modal').scrollTop=0; $('#mok').textContent=okText||'保存'; mHandler=onOk; $('#modal').classList.add('on'); }
 function closeModal(){ walletModalClosed(); $('#modal').classList.remove('on'); $('#mbody').replaceChildren(); mHandler=null; }
 $('#mcancel').onclick=closeModal; $('#modal').onclick=e=>{ if(e.target.id==='modal') closeModal(); };
 $('#mok').onclick=async()=>{ if(!mHandler) return; $('#mok').disabled=true; try{ await mHandler(); }catch(e){} $('#mok').disabled=false; };

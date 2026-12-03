@@ -29,7 +29,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.1.2"
+VERSION = "1.2.0"
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("MINERHUB_DATA", os.path.join(BASE, "data"))
 STATIC_DIR = os.path.join(BASE, "static")
@@ -1387,7 +1387,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authed():
             return self._json({"ok": False, "error": "unauthorized"}, 401)
         op = path.removeprefix("/api/wallet/")
-        if op not in ("status", "fees", "prepare", "confirm"):
+        if op not in ("status", "fees", "prepare", "confirm", "auto/disable"):
             return self._json({"ok": False, "error": "not found"}, 404)
         if method != ("GET" if op in ("status", "fees") else "POST"):
             return self._json({"ok": False, "error": "method not allowed"}, 405)
@@ -1396,6 +1396,10 @@ class Handler(BaseHTTPRequestHandler):
             wallet = get_wallet()
             if op == "fees":
                 return self._json(dict(wallet.fees(), ok=True))
+            if op == "auto/disable":
+                result = wallet.disable_auto()
+                add_event(None, "info", "钱包：自动转出已关闭", notify=False)
+                return self._json(dict(result, ok=True))
             rows = q("SELECT * FROM passkeys")
             keys = {row["id"]: {"public_key": b64(row["public_key"]), "sign_count": row["sign_count"],
                 "rp_id": row["rp_id"], "name": row["name"], "user_id": sget("passkey_user_id")} for row in rows}
@@ -1774,6 +1778,10 @@ def main():
                     cfg = wallet.config()
                     if cfg and cfg["state"] == "ready":
                         wallet._start(cfg)
+                result = wallet.auto_tick()
+                if result:
+                    add_event(None, "info" if result["status"] == "sent" else "warn",
+                        "钱包自动转出：%s%s" % (result["status"], (" · " + result["txid"]) if result.get("txid") else ""), notify=False)
             except Exception:
                 pass  # Wallet state/error is shown in the authenticated wallet page.
             time.sleep(15)

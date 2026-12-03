@@ -1,8 +1,8 @@
 'use strict';
 const W = {data:null, loading:false, busy:false, executing:false, secretTimer:null, request:0,
-  fees:null, feesLoading:false, feeNetwork:null, feeFetched:0, feeLevel:'fast', customFee:''};
+  fees:null, feesLoading:false, feeNetwork:null, feeFetched:0, feeLevel:'fast', customFee:'', autoDisabling:false};
 const WALLET_NOTICE='本钱包仅建议临时存放 PRL，请及时转出，不建议长期存放。';
-const WALLET_ACTION={create:'创建临时钱包',import:'导入临时钱包',resume:'继续初始化',send:'转出 PRL',seed:'查看助记词',seed_export:'导出助记词',address:'生成收款地址',trust_add:'授予钱包授权',trust_remove:'撤销钱包授权',recover:'恢复钱包授权'};
+const WALLET_ACTION={create:'创建临时钱包',import:'导入临时钱包',resume:'继续初始化',send:'转出 PRL',seed:'查看助记词',seed_export:'导出助记词',address:'生成收款地址',trust_add:'授予钱包授权',trust_remove:'撤销钱包授权',recover:'恢复钱包授权',auto_config:'授权自动转出规则'};
 const WALLET_STATUS={failed:'未完成／已取消',executing:'正在处理',unknown:'结果待核实',sent:'已提交，等待确认',complete:'已完成'};
 
 function clearWalletSecret(){
@@ -75,6 +75,7 @@ function renderWalletFees(){
   const selection=focused?[input.selectionStart,input.selectionEnd]:null, expanded=$('#walletFeeAdvanced')?.open;
   if($('#walletFeeSelector')) $('#walletFeeSelector').innerHTML=walletFeeSelector();
   bindWalletFees(); updateWalletSend();
+  updateAutoFeePreview();
   if(expanded&&$('#walletFeeAdvanced')) $('#walletFeeAdvanced').open=true;
   if(focused&&$('#walletCustomFee')){ $('#walletCustomFee').focus({preventScroll:true}); $('#walletCustomFee').setSelectionRange(...selection); }
 }
@@ -108,10 +109,60 @@ function walletTransactions(){
 }
 function walletOutgoing(){
   const rows=W.data.outgoing||[];
-  return rows.length?`<table><tr><th>时间</th><th>状态</th><th>金额 PRL</th><th>收款地址 / 交易编号</th></tr>${rows.map(row=>`<tr><td>${esc(tm(row.created))}</td>
+  return rows.length?`<table><tr><th>时间</th><th>方式</th><th>状态</th><th>金额 PRL</th><th>收款地址 / 交易编号</th></tr>${rows.map(row=>`<tr><td>${esc(tm(row.created))}</td><td>${row.source==='auto'?'自动':'手动'}</td>
     <td class="${row.status==='unknown'?'warn':''}">${esc(WALLET_STATUS[row.status]||row.status)}</td><td class="mono">${esc(row.amount)}</td>
     <td class="wallet-txid"><div>${esc(row.address)}</div><small>${esc(row.txid||'未取得交易编号')}</small></td></tr>`).join('')}</table>`:'<p class="muted" style="padding:12px">暂无转出操作。</p>';
 }
+function walletAutoStatus(){
+  const rule=W.data.auto||{}, runtime=rule.runtime||{}, names={fast:'快速',medium:'标准',slow:'经济'};
+  return `<div class="toolbar"><div><h2>自动转出</h2><span class="tag ${rule.enabled?'algo':''}">${rule.enabled?'已开启':'已关闭'}</span></div><span class="sp"></span>
+    ${rule.enabled?`<button class="btn danger" onclick="disableAutoTransfer()" ${W.autoDisabling?'disabled':''}>立即关闭</button>`:''}</div>
+    <p class="${runtime.state==='blocked'?'warn':'muted'}">${esc(runtime.message||(rule.enabled?'等待后台检查':'尚未启用自动转出'))}</p>
+    ${rule.address?`<div class="wallet-auto-current"><div><label class="muted">已授权的目标地址</label><div class="wallet-address mono">${esc(rule.address)}</div></div>
+      <div><label class="muted">每次转出</label><b>${esc(rule.threshold)} PRL</b></div><div><label class="muted">转账速度</label><b>${esc(names[rule.fee_level]||rule.fee_level)}</b></div>
+      <div><label class="muted">授权费率上限</label><span>${esc(rule.max_fee_rate)} PRL / KB</span></div></div>`:''}
+    <div class="wallet-sync-meta">${runtime.last_checked?`<span>上次检查 ${esc(tm(runtime.last_checked))}</span>`:''}${runtime.next_check&&rule.enabled?`<span>下次检查 ${esc(tm(runtime.next_check))}</span>`:''}${rule.approved_name?`<span>授权设备 ${esc(rule.approved_name)}</span>`:''}</div>
+    ${runtime.last_txid?`<small class="muted">最近自动转账</small><div class="wallet-address mono">${esc(runtime.last_txid)}</div>`:''}`;
+}
+function walletAutoForm(){
+  const rule=W.data.auto||{};
+  return `<div class="card wallet-auto-card"><div id="walletAutoStatus">${walletAutoStatus()}</div>
+    <details class="wallet-auto-edit" ${rule.address?'':'open'}><summary>编辑自动转出规则</summary>
+      <p class="muted wallet-fee-help">余额达到阈值后，每次只转出阈值金额。后台每分钟检查一次，关闭网页也能运行；上一笔至少确认一次后再检查下一笔。</p>
+      <label class="remember-login"><input id="walletAutoEnabled" type="checkbox" ${rule.enabled?'checked':''} onchange="walletAutoToggle(this)">启用自动转出（开启需保存并验证）</label>
+      <div class="wallet-auto-fields"><div class="f"><label for="walletAutoThreshold">触发阈值／每次转出金额（PRL）</label><input id="walletAutoThreshold" inputmode="decimal" autocomplete="off" value="${esc(rule.threshold||'')}" placeholder="例如 10.00000000"></div>
+      <div class="f"><label for="walletAutoSpeed">自动转账速度</label><select id="walletAutoSpeed" onchange="updateAutoFeePreview()">${[['fast','快速 · 目标约 1 个区块'],['medium','标准 · 目标约 10 个区块'],['slow','经济 · 目标约 25 个区块']].map(([id,label])=>`<option value="${id}" ${rule.fee_level===id?'selected':''}>${label}</option>`).join('')}</select></div></div>
+      <div class="f"><label for="walletAutoAddress">目标钱包／交易所 PRL 充值地址</label><input id="walletAutoAddress" class="mono" autocomplete="off" value="${esc(rule.address||'')}" placeholder="当前网络的完整 PRL 地址"></div>
+      <p class="muted wallet-fee-help">请确认目标支持当前 PRL 网络及充值金额。此功能不支持 Memo / Tag；要求附言的充值地址请勿使用。</p>
+      <p id="walletAutoFeePreview" class="muted wallet-fee-help"></p>
+      <p class="muted wallet-fee-help">余额还需额外预留 1 KB 报价的手续费；实际费用按交易大小扣除。保存时将锁定当前报价的 3 倍为费率上限，超过后等待回落或重新授权。</p>
+      <button class="btn primary" onclick="saveAutoTransfer()" ${walletReady()&&W.data.state==='ready'?'':'disabled'}>保存规则并验证 Passkey</button>
+      <p class="muted wallet-fee-help">新地址、阈值和速度只有在保存并通过验证后生效。关闭开关立即停止后续转出，无需 Passkey；已提交的链上交易无法撤回。</p></details></div>`;
+}
+function updateAutoFeePreview(){
+  const hint=$('#walletAutoFeePreview'), level=$('#walletAutoSpeed')?.value;
+  if(!hint) return;
+  const quote=(W.fees?.levels||[]).find(item=>item.id===level);
+  hint.textContent=quote&&W.fees.available&&!W.fees.stale?`当前参考报价：${quote.fee_rate} PRL / KB。保存时会重新核对并展示授权上限。`:'暂未取得有效报价。保存规则前请先刷新手续费报价。';
+}
+function saveAutoTransfer(){
+  const threshold=$('#walletAutoThreshold').value.trim(), address=$('#walletAutoAddress').value.trim();
+  if(!/^(?:0|[1-9]\d{0,10})(?:\.\d{1,8})?$/.test(threshold)||Number(threshold)<=0) return toast('请输入大于零、最多 8 位小数的阈值','err');
+  if(!address) return toast('请输入目标 PRL 地址','err');
+  walletAction('auto_config',{enabled:$('#walletAutoEnabled').checked,threshold,address,fee_level:$('#walletAutoSpeed').value});
+}
+async function disableAutoTransfer(){
+  if(W.autoDisabling) return;
+  W.autoDisabling=true;
+  try{
+    const result=await api('wallet/auto/disable',{}); W.data.auto=result.auto;
+    if($('#walletAutoStatus')) $('#walletAutoStatus').innerHTML=walletAutoStatus();
+    if($('#walletAutoEnabled')) $('#walletAutoEnabled').checked=false;
+    toast(result.message,'okk');
+  }catch(e){ if($('#walletAutoEnabled')) $('#walletAutoEnabled').checked=!!W.data.auto?.enabled; toast(e.message,'err'); }
+  finally{ W.autoDisabling=false; }
+}
+function walletAutoToggle(input){ if(!input.checked&&W.data.auto?.enabled) disableAutoTransfer(); }
 function walletTrust(){
   const d=W.data, trusted=d.trusted||[];
   const candidates=(d.login_keys||[]).filter(k=>!k.wallet_authorized);
@@ -152,12 +203,14 @@ function vWallet(){
       <div class="toolbar"><button class="btn" onclick="walletAction('seed')" ${walletReady()?'':'disabled'}>Passkey 验证后查看</button>
       <button class="btn" onclick="walletAction('seed_export')" ${walletReady()?'':'disabled'}>Passkey 验证后导出</button></div></div>
     <div class="card"><h2>钱包授权设备</h2>${walletTrust()}</div></div>
+    ${walletAutoForm()}
     <div class="toolbar" style="margin-top:20px"><h2>链上交易记录</h2><span class="muted">最近 100 条 · 提交不等于已确认</span></div><div class="tbl" id="walletTransactions">${walletTransactions()}</div>
     <h2 style="margin:20px 0 10px">面板转出记录</h2><div class="tbl" id="walletOutgoing">${walletOutgoing()}</div>`;
 }
 function bindWallet(){
   $$('[data-wallet-remove]').forEach(button=>button.onclick=()=>walletAction('trust_remove',{credential_id:button.dataset.walletRemove}));
   bindWalletFees();
+  updateAutoFeePreview();
 }
 async function loadWallet(force=false){
   if(W.loading||W.busy) return;
@@ -168,7 +221,7 @@ async function loadWallet(force=false){
     if(S.tab!=='wallet') return;
     if(force||!previous||previous.configured!==data.configured||previous.state!==data.state){ $('#main').innerHTML=vWallet(); bindWallet(); }
     else{
-      for(const [id,html] of [['walletMetrics',walletMetrics],['walletReceive',walletReceive],['walletTransactions',walletTransactions],['walletOutgoing',walletOutgoing]]) if($('#'+id)) $('#'+id).innerHTML=html();
+      for(const [id,html] of [['walletMetrics',walletMetrics],['walletReceive',walletReceive],['walletTransactions',walletTransactions],['walletOutgoing',walletOutgoing],['walletAutoStatus',walletAutoStatus]]) if($('#'+id)) $('#'+id).innerHTML=html();
       if($('#walletError')) $('#walletError').innerHTML=data.error?`<div class="note">${esc(data.error)}</div>`:'';
       if($('#walletBlocked')) $('#walletBlocked').textContent=data.blocked?'有转账结果待核实，已锁定后续转出。请刷新并核实交易记录，禁止重复发送。':'';
       updateWalletSend();
@@ -193,13 +246,14 @@ async function walletAction(action,payload={}){
   W.busy=true;
   try{
     const data=await api('wallet/prepare',{action,...payload}), summary=data.summary;
-    const labels={network:'网络',address:'收款地址',amount:'转出金额 PRL',fee_option:'转账速度',fee_rate:'每 1 KB 的手续费（PRL）',name:'设备名称'};
+    const labels={network:'网络',auto_enabled:'自动转出开关',address:'收款地址',threshold:'触发阈值 PRL',amount:action==='auto_config'?'每次转出金额 PRL':'转出金额 PRL',fee_option:'转账速度',fee_rate:'当前每 1 KB 的手续费（PRL）',max_fee_rate:'授权费率上限（PRL / KB）',name:'设备名称'};
     const details=Object.entries(labels).filter(([key])=>summary[key]!==undefined).map(([key,label])=>`<div><label>${label}</label><span class="mono" style="overflow-wrap:anywhere;white-space:normal">${esc(summary[key])}</span></div>`).join('');
     openModal(WALLET_ACTION[action]||'钱包授权',`<div class="note">${WALLET_NOTICE}</div><div class="kv">${details}</div>
       ${action==='send'?'<p>请核对完整地址、金额与转账速度。上方是每 1 KB 的费用；本笔总手续费由钱包按交易大小计算，额外从余额扣除。签名提交后无法撤回；结果不明确时不会自动重发。</p>':''}
+      ${action==='auto_config'?'<p><b>这是持续授权：</b>开启后，后台每分钟检查可用余额，达到阈值并预留 1 KB 报价手续费后，自动向上述地址转出阈值金额，无需逐笔验证 Passkey。上一笔至少确认一次后再执行下一笔，直到关闭规则。</p><p>每笔采用所选速度的有效网络报价，费率不超过上述授权上限；超出上限、无有效报价、未同步或结果待核实都会暂停。实际总手续费按交易大小另扣。请确认交易所充值网络和金额要求，不支持 Memo / Tag。</p>':''}
       ${action==='seed_export'?'<p>导出文件包含明文助记词，请在自己的设备上保存。</p>':''}
       ${action==='recover'?'<p>恢复将撤销原有钱包授权，只保留本次验证的 Passkey。钱包和余额不会被覆盖。</p>':''}
-      <p class="muted">这次 Passkey 授权仅用于上述操作，2 分钟内有效。30 天登录状态不代替钱包授权。</p>`,async()=>{
+      <p class="muted">${action==='auto_config'?'请在 2 分钟内完成验证。验证后规则会持续生效，关闭自动转出可立即停止后续执行。':'这次 Passkey 授权仅用于上述操作，2 分钟内有效。30 天登录状态不代替钱包授权。'}</p>`,async()=>{
         W.executing=true;
         try{
           const credential=await navigator.credentials.get({publicKey:passkeyOptions(data.options,false)});

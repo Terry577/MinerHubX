@@ -210,9 +210,12 @@ class WalletManager:
                 CREATE TABLE IF NOT EXISTS vault(id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS intents(id TEXT PRIMARY KEY, action TEXT, payload BLOB, status TEXT,
                     created INTEGER, expires INTEGER, txid TEXT DEFAULT '');
+                CREATE TABLE IF NOT EXISTS auto_runtime(id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL);
                 UPDATE intents SET status='unknown' WHERE action='send' AND status='executing';
                 UPDATE intents SET status='failed' WHERE status IN ('executing','verifying');
             """)
+            if "source" not in {row[1] for row in self.db.execute("PRAGMA table_info(intents)")}:
+                self.db.execute("ALTER TABLE intents ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'")
         except Exception:
             if self.db is not None:
                 self.db.close()
@@ -379,8 +382,19 @@ class WalletManager:
             raise WalletError("可用余额不足，需额外预留链上手续费")
 
     def prepare(self, action, body, context, login_keys):
+        # Price discovery must not hold the signer lock. The wallet/policy is
+        # checked again below and the approved ceiling is frozen in the intent.
+        quotes = None
+        if action == "auto_config":
+            with self.lock:
+                initial = self.config()
+                if not initial:
+                    raise WalletError("请先创建钱包")
+                initial_wallet, initial_revision = initial["wallet_id"], initial.get("auto", {}).get("revision", "")
+                network = initial["network"]
+            quotes = self.fee_estimates.get(network)
         with self.lock:
-            if not isinstance(action, str) or action not in {"create", "import", "recover", "resume", "seed", "seed_export", "send", "address", "trust_add", "trust_remove"}:
+            if not isinstance(action, str) or action not in {"create", "import", "recover", "resume", "seed", "seed_export", "send", "address", "trust_add", "trust_remove", "auto_config"}:
                 raise WalletError("钱包操作无效")
             cfg = self.config()
             secret, summary = {}, {"action": action}
@@ -429,6 +443,31 @@ class WalletManager:
                     summary["fee_option"] = labels.get(level, "自定义")
                     self._start(cfg)
                     self._preflight(cfg, address, summary["amount"])
+                elif action == "auto_config":
+                    if cfg["wallet_id"] != initial_wallet or cfg.get("auto", {}).get("revision", "") != initial_revision:
+                        raise WalletError("自动转出规则已更新或关闭，请重新发起授权")
+                    if cfg["state"] != "ready":
+                        raise WalletError("请先完成钱包初始化")
+                    if type(body.get("enabled")) is not bool:
+                        raise WalletError("请选择是否启用自动转出")
+                    address, threshold, level = body.get("address"), money(body.get("threshold")), body.get("fee_level")
+                    if not isinstance(address, str) or not re.fullmatch(r"[A-Za-z0-9]{14,160}", address):
+                        raise WalletError("请填写完整目标 PRL 地址")
+                    quote = next((item for item in quotes.get("levels", []) if item["id"] == level), None)
+                    if not quotes.get("available") or quotes.get("stale") or quotes.get("network") != cfg["network"] or not quote:
+                        raise WalletError("请先取得所选转账速度的有效网络报价，再保存自动转出规则")
+                    self._start(cfg)
+                    validation = self._rpc(cfg, "validateaddress", [address])
+                    if not validation.get("isvalid"):
+                        raise WalletError("目标地址无效或不属于当前 PRL 网络")
+                    if validation.get("ismine") or address == cfg["address"]:
+                        raise WalletError("自动转出的目标必须是其他钱包，不能转回本钱包")
+                    ceiling = money(format(Decimal(quote["fee_rate"]) * 3, ".8f"))
+                    secret = {"policy": {"revision": secrets.token_hex(16), "enabled": body["enabled"],
+                        "address": address, "threshold": threshold, "fee_level": level, "max_fee_rate": ceiling},
+                        "expected_revision": cfg.get("auto", {}).get("revision", "")}
+                    summary.update(auto_enabled="开启" if body["enabled"] else "关闭", address=address,
+                        threshold=threshold, amount=threshold, fee_option=quote["label"], fee_rate=quote["fee_rate"], max_fee_rate=ceiling)
                 elif action == "trust_add":
                     target = body.get("credential_id")
                     if not isinstance(target, str) or target not in login_keys or target in cfg["trusted"]:
@@ -465,6 +504,8 @@ class WalletManager:
             action, summary = row["action"], record["summary"]
             if action not in ("create", "import") and (not cfg or cfg["wallet_id"] != summary["wallet_id"]):
                 raise WalletError("钱包已变化，操作已取消")
+            if action == "auto_config" and cfg.get("auto", {}).get("revision", "") != record["secret"]["expected_revision"]:
+                raise WalletError("自动转出规则已更新或关闭，请重新核对并验证")
             keys = record["keys"] if (action in ("create", "import") and not cfg) or action == "recover" else (cfg or {}).get("trusted", {})
             cid = credential.get("id") if isinstance(credential, dict) else None
             if not isinstance(cid, str) or cid not in keys:
@@ -481,12 +522,15 @@ class WalletManager:
                 self.save(cfg)  # persist encrypted recovery material BEFORE invoking Oyster
             elif action == "recover":
                 cfg["trusted"] = {cid: dict(key, sign_count=counter)}
+                self._stop_auto(cfg, "钱包授权已恢复，请重新验证后启用自动转出")
                 self.save(cfg)
                 self.db.execute("UPDATE intents SET status='failed' WHERE status='pending' AND id<>?", (ident,))
             else:
                 if cfg["wallet_id"] != summary["wallet_id"]:
                     raise WalletError("钱包已变化")
                 cfg["trusted"][cid]["sign_count"] = counter
+                if action == "auto_config":
+                    record["secret"]["policy"].update(authorized_by=cid, approved_name=key["name"], updated=int(time.time()))
                 self.save(cfg)
             self.db.execute("UPDATE intents SET status='executing' WHERE id=?", (ident,))
             try:
@@ -494,8 +538,11 @@ class WalletManager:
                 state = result.get("status", "complete")
                 self.db.execute("UPDATE intents SET status=?,txid=? WHERE id=?", (state, result.get("txid", ""), ident))
                 return dict(result, intent_id=ident, action=action)
-            except Exception:
-                self.db.execute("UPDATE intents SET status='failed' WHERE id=? AND status='executing'", (ident,))
+            except Exception as error:
+                # An unexpected failure can occur after broadcasting but before
+                # the journal is updated. Keep it unresolved for both send paths.
+                state = "unknown" if action == "send" and not isinstance(error, WalletError) else "failed"
+                self.db.execute("UPDATE intents SET status=? WHERE id=? AND status='executing'", (state, ident))
                 raise
 
     def _perform(self, ident, action, cfg, record):
@@ -506,6 +553,12 @@ class WalletManager:
             return {"status": "complete", "mnemonic": cfg["mnemonic"], "hide_after": 30}
         if action == "recover":
             return {"status": "complete", "message": "钱包授权已恢复，原有钱包授权设备已撤销"}
+        if action == "auto_config":
+            cfg["auto"] = record["secret"]["policy"]
+            self.save(cfg)
+            self._set_auto_runtime("waiting" if cfg["auto"]["enabled"] else "disabled",
+                "规则已授权，后台将在一分钟内检查余额" if cfg["auto"]["enabled"] else "自动转出已关闭", next_check=0)
+            return {"status": "complete", "message": "自动转出规则已保存"}
         if action == "trust_add":
             cfg["trusted"][record["secret"]["target"]] = record["secret"]["key"]
             self.save(cfg)
@@ -515,6 +568,8 @@ class WalletManager:
             if target not in cfg["trusted"] or len(cfg["trusted"]) <= 1:
                 raise WalletError("不能移除最后一个钱包授权 Passkey")
             del cfg["trusted"][target]
+            if cfg.get("auto", {}).get("authorized_by") == target:
+                self._stop_auto(cfg, "自动转出授权设备已撤销，请重新验证规则")
             self.save(cfg)
             return {"status": "complete", "message": "已撤销该 Passkey 的钱包授权"}
         self._start(cfg)
@@ -547,6 +602,131 @@ class WalletManager:
                 return {"status": "unknown", "message": "转账结果待核实，面板不会自动重发。请刷新交易记录核实后再操作。"}
             raise
 
+    def _auto_runtime(self):
+        row = self.db.execute("SELECT payload FROM auto_runtime WHERE id=1").fetchone()
+        return self._open(row[0], "MinerHubX/auto-runtime/v1") if row else {}
+
+    def _set_auto_runtime(self, state, message, **values):
+        runtime = self._auto_runtime()
+        runtime.update(state=state, message=message, **values)
+        self.db.execute("INSERT OR REPLACE INTO auto_runtime VALUES(1,?)", (self._seal(runtime, "MinerHubX/auto-runtime/v1"),))
+
+    def _stop_auto(self, cfg, message):
+        # Invalidate pending policy changes even when the saved policy is off.
+        policy = cfg.setdefault("auto", {})
+        policy.update(enabled=False, revision=secrets.token_hex(16))
+        self.save(cfg)
+        self._set_auto_runtime("disabled", message, next_check=0)
+
+    def disable_auto(self):
+        with self.lock:
+            cfg = self.config()
+            if not cfg:
+                raise WalletError("请先创建钱包")
+            self._stop_auto(cfg, "自动转出已关闭，不再发起新转账")
+            self.save(cfg)
+            return {"auto": self._auto_public(cfg), "message": "自动转出已关闭；已提交的链上交易无法撤回"}
+
+    def _auto_public(self, cfg):
+        policy = cfg.get("auto", {})
+        out = {key: value for key, value in policy.items() if key in (
+            "enabled", "revision", "address", "threshold", "fee_level", "max_fee_rate", "approved_name", "updated")}
+        out.setdefault("enabled", False)
+        out["runtime"] = self._auto_runtime()
+        return out
+
+    def _reconcile_unknown(self, transactions):
+        for row in self.db.execute("SELECT * FROM intents WHERE action='send' AND status='unknown'").fetchall():
+            pending = self._open(row["payload"], "intent/" + row["id"] + "/send")["summary"]
+            matches = {tx["txid"] for tx in transactions if tx.get("category") == "send"
+                and tx.get("address") == pending["address"] and abs(Decimal(str(tx.get("amount", "0")))) == Decimal(pending["amount"])
+                and tx.get("time", 0) >= row["created"] - 5
+                and not self.db.execute("SELECT 1 FROM intents WHERE txid=? AND id<>?", (tx["txid"], row["id"])).fetchone()}
+            if len(matches) == 1:
+                self.db.execute("UPDATE intents SET status='sent',txid=? WHERE id=? AND status='unknown'", (matches.pop(), row["id"]))
+
+    def auto_tick(self):
+        """Execute only an encrypted, Passkey-approved standing policy."""
+        with self.lock:
+            cfg = self.config()
+            policy = cfg.get("auto", {}) if cfg else {}
+            if not policy.get("enabled"):
+                return
+            now = int(time.time())
+            if self._auto_runtime().get("next_check", 0) > now:
+                return
+            revision, network = policy["revision"], cfg["network"]
+            self._set_auto_runtime("checking", "正在检查余额、网络和上一笔转账", last_checked=now, next_check=now + 60)
+        quotes = self.fee_estimates.get(network)
+        with self.lock:
+            cfg = self.config()
+            policy = cfg.get("auto", {}) if cfg else {}
+            if not policy.get("enabled") or policy.get("revision") != revision:
+                return
+            if policy.get("authorized_by") not in cfg["trusted"]:
+                self._stop_auto(cfg, "授权设备已失效，请重新验证自动转出规则")
+                self.save(cfg)
+                return
+            ident = None
+            try:
+                if cfg["state"] != "ready":
+                    raise WalletError("等待钱包初始化完成")
+                self._start(cfg)
+                sync = self._rpc(cfg, "getsyncprogress")
+                if not sync.get("synced") or sync.get("connections") == 0:
+                    raise WalletError("等待网络连接和钱包同步完成")
+                if self.db.execute("SELECT 1 FROM intents WHERE action='send' AND status='unknown' LIMIT 1").fetchone():
+                    self._reconcile_unknown(self._rpc(cfg, "listtransactions", ["*", 100, 0]))
+                if self.db.execute("SELECT 1 FROM intents WHERE action='send' AND status IN ('unknown','executing') LIMIT 1").fetchone():
+                    self._set_auto_runtime("blocked", "有转账结果待核实，自动转出已暂停；不会重复发送")
+                    return
+                last = self.db.execute("SELECT id,txid FROM intents WHERE action='send' AND source='auto' AND status='sent' ORDER BY created DESC,rowid DESC LIMIT 1").fetchone()
+                if last:
+                    tx = self._rpc(cfg, "gettransaction", [last["txid"]])
+                    confirmations = tx.get("confirmations", 0) if isinstance(tx, dict) else 0
+                    if confirmations < 1:
+                        self._set_auto_runtime("waiting_confirmation", "等待上一笔自动转账至少确认 1 次，再检查下一笔", last_txid=last["txid"])
+                        return
+                quote = next((item for item in quotes.get("levels", []) if item["id"] == policy["fee_level"]), None)
+                if not quotes.get("available") or quotes.get("stale") or quotes.get("network") != network or not quote:
+                    raise WalletError("等待有效网络手续费报价，不使用过期报价自动转出")
+                rate = money(quote["fee_rate"])
+                if Decimal(rate) > Decimal(policy["max_fee_rate"]):
+                    raise WalletError("网络费率超过已授权上限，等待费率回落或重新验证规则")
+                balance = Decimal(str(self._rpc(cfg, "getbalance", ["default", 1])))
+                amount = policy["threshold"]
+                if balance < Decimal(amount):
+                    self._set_auto_runtime("waiting_balance", "可用余额尚未达到阈值", balance=amount_text(balance), fee_rate=rate)
+                    return
+                # A conservative 1 KB reserve is explicit in the approval UI.
+                # Native coin selection determines the final size and fee.
+                if balance < Decimal(amount) + Decimal(rate):
+                    self._set_auto_runtime("waiting_fee", "余额已达阈值，正在等待额外手续费余额（按 1 KB 报价预留）", balance=amount_text(balance), fee_rate=rate)
+                    return
+                self._preflight(cfg, policy["address"], amount)
+                ident = secrets.token_urlsafe(24)
+                summary = {"action": "send", "network": network, "wallet_id": cfg["wallet_id"], "source": "auto",
+                    "policy_revision": revision, "address": policy["address"], "amount": amount, "fee_rate": rate, "fee_option": quote["label"]}
+                record = {"summary": summary}
+                self.db.execute("INSERT INTO intents(id,action,payload,status,created,expires,source) VALUES(?,?,?,?,?,?,?)",
+                    (ident, "send", self._seal(record, "intent/" + ident + "/send"), "executing", now, now, "auto"))
+                result = self._perform(ident, "send", cfg, record)
+                self.db.execute("UPDATE intents SET status=?,txid=? WHERE id=?", (result["status"], result.get("txid", ""), ident))
+                self._set_auto_runtime("waiting_confirmation" if result["status"] == "sent" else "blocked",
+                    "自动转账已提交，等待链上确认" if result["status"] == "sent" else "自动转账结果待核实，后续转出已暂停",
+                    last_intent_id=ident, last_txid=result.get("txid", ""), fee_rate=rate)
+                return dict(result, action="auto_send")
+            except Exception as error:
+                if ident is not None:
+                    known = self.db.execute("SELECT status,txid FROM intents WHERE id=?", (ident,)).fetchone()
+                    if known and known["status"] == "sent" and known["txid"]:
+                        return {"status": "sent", "txid": known["txid"], "action": "auto_send"}
+                    # Once execution was journaled, fail closed on any exception.
+                    self.db.execute("UPDATE intents SET status='unknown' WHERE id=? AND status='executing'", (ident,))
+                    self._set_auto_runtime("blocked", "自动转出执行中断，请核实交易记录；不会自动重发", last_intent_id=ident)
+                    return {"status": "unknown", "action": "auto_send"}
+                self._set_auto_runtime("waiting", str(error) if isinstance(error, WalletError) else "钱包暂时不可用，等待下次检查")
+
     def fees(self):
         with self.lock:
             cfg = self.config()
@@ -562,6 +742,7 @@ class WalletManager:
                 return out
             out.update(network=cfg["network"], state=cfg["state"], address=cfg["address"], created=cfg["created"],
                        trusted=[{"id": cid, "name": key["name"], "rp_id": key["rp_id"]} for cid, key in cfg["trusted"].items()])
+            out["auto"] = self._auto_public(cfg)
             history = []
             for row in self.db.execute("SELECT * FROM intents WHERE action='send' AND status<>'pending' ORDER BY (status IN ('unknown','executing')) DESC,created DESC LIMIT 20").fetchall():
                 data = self._open(row["payload"], "intent/" + row["id"] + "/send")
@@ -585,18 +766,11 @@ class WalletManager:
                 out["transactions"] = [{key: (amount_text(value) if key in ("amount", "fee") else value)
                     for key, value in tx.items() if key in ("txid", "address", "amount", "fee", "time", "confirmations", "category")}
                     for tx in transactions]
-                # Reconcile only a unique wallet-owned outgoing transaction; never resend.
+                self._reconcile_unknown(out["transactions"])
                 for pending in history:
-                    if pending["status"] != "unknown":
-                        continue
-                    matches = {tx["txid"] for tx in out["transactions"] if tx.get("category") == "send"
-                        and tx.get("address") == pending["address"] and abs(Decimal(tx.get("amount", "0"))) == Decimal(pending["amount"])
-                        and tx.get("time", 0) >= pending["created"] - 5
-                        and not self.db.execute("SELECT 1 FROM intents WHERE txid=? AND id<>?", (tx["txid"], pending["id"])).fetchone()}
-                    if len(matches) == 1:
-                        txid = matches.pop()
-                        self.db.execute("UPDATE intents SET status='sent',txid=? WHERE id=? AND status='unknown'", (txid, pending["id"]))
-                        pending.update(status="sent", txid=txid)
+                    if pending["status"] == "unknown":
+                        row = self.db.execute("SELECT status,txid FROM intents WHERE id=?", (pending["id"],)).fetchone()
+                        pending.update(status=row["status"], txid=row["txid"])
                 out["blocked"] = any(row["status"] in ("unknown", "executing") for row in history)
             except WalletError as error:
                 out["error"] = str(error)
