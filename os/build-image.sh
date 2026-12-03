@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
-#  MinerHub OS 镜像构建脚本
-#  Ubuntu Server 24.04 LTS (noble) 精简版 + NVIDIA 驱动 + SRBMiner-MULTI + MinerHub Agent
+#  MinerHubX OS 镜像构建脚本
+#  Ubuntu Server 24.04 LTS (noble) 精简版 + NVIDIA 驱动 + SRBMiner-MULTI + MinerHubX Agent
 #
 #  在任意一台 Ubuntu 22.04 / 24.04 x86_64 机器（物理机 / 虚拟机 / VPS）上以 root 运行：
 #    sudo SERVER=http://192.168.1.10:8800 FARM_KEY=你的FarmKey bash build-image.sh
@@ -159,7 +159,7 @@ KVER="$(ls "$MNT/lib/modules" | sort -V | tail -1)"
 echo "   内核: $KVER"
 
 # ------------------------------------------------------------------ 系统配置
-say "[6/9] 写入 MinerHub 配置"
+say "[6/9] 写入 MinerHubX 配置"
 cp -a "$HERE/rootfs/." "$MNT/"
 chmod 755 "$MNT/usr/local/sbin/minerhub-boot" "$MNT/usr/local/bin/mh"
 chmod 440 "$MNT/etc/sudoers.d/miner"
@@ -194,7 +194,7 @@ if [ -f "$PROJ/server/static/dl/ldminer" ]; then
 fi
 
 cat > "$MNT/etc/fstab" <<'EOF'
-# MinerHub OS —— 针对 U 盘优化：noatime、长提交间隔、日志和临时文件放内存
+# MinerHubX OS —— 针对 U 盘优化：noatime、长提交间隔、日志和临时文件放内存
 LABEL=mh-root   /                  ext4   defaults,noatime,commit=60,errors=remount-ro  0 1
 LABEL=MH-EFI    /boot/efi          vfat   defaults,noatime,umask=0077,nofail  0 2
 LABEL=MINERHUB  /mnt/minerhub      vfat   defaults,noatime,umask=0022,nofail  0 0
@@ -254,11 +254,11 @@ insmod ext2
 search --no-floppy --label mh-root --set=root
 terminal_output console
 
-menuentry "MinerHub OS" {
+menuentry "MinerHubX OS" {
     linux /boot/vmlinuz-$KVER $CMDLINE
     initrd /boot/initrd.img-$KVER
 }
-menuentry "MinerHub OS (no NVIDIA driver / rescue)" {
+menuentry "MinerHubX OS (no NVIDIA driver / rescue)" {
     linux /boot/vmlinuz-$KVER $CMDLINE modprobe.blacklist=nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm systemd.mask=minerhub-agent.service
     initrd /boot/initrd.img-$KVER
 }
@@ -273,7 +273,7 @@ rm -rf "$MNT"/var/lib/apt/lists/* "$MNT"/var/cache/apt/*.bin "$MNT"/var/cache/de
 rm -f "$MNT"/etc/ssh/ssh_host_*                      # 每根 U 盘首次开机各自生成
 : > "$MNT/etc/machine-id"; rm -f "$MNT/var/lib/dbus/machine-id"   # 每台机器首次开机生成唯一 ID
 ln -sf ../run/systemd/resolve/stub-resolv.conf "$MNT/etc/resolv.conf"
-echo "MinerHub OS $DATE (Ubuntu 24.04, kernel $KVER, NVIDIA $NV-server, $(basename "$SRB_URL"))" > "$MNT/etc/minerhub-release"
+echo "MinerHubX OS $DATE (Ubuntu 24.04, kernel $KVER, NVIDIA $NV-server, $(basename "$SRB_URL"))" > "$MNT/etc/minerhub-release"
 
 CFGTMP="$WORK/cfgpart"; mkdir -p "$CFGTMP"; rm -f "$CFGTMP"/*
 sed -e "s|__SERVER__|${SERVER:-__SERVER__}|" -e "s|__FARM_KEY__|${FARM_KEY:-__FARM_KEY__}|" \

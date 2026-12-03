@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-MinerHub Server —— 自建矿场监控面板（HiveOS 替代）
-项目主页 https://github.com/lingdujieshuo/MinerHub · 作者 零度解说 https://www.freedidi.com · https://www.youtube.com/@lingdujieshuo
+MinerHubX Server —— 自建矿场监控面板（HiveOS 替代）
+项目主页 https://github.com/Terry577/MinerHubX · 基于 https://github.com/lingdujieshuo/MinerHub · 原作者 零度解说 https://www.freedidi.com · https://www.youtube.com/@lingdujieshuo
 零依赖：只用 Python 3.9+ 标准库（Ubuntu 22.04/24.04 自带即可运行）
 
 运行:  python3 server.py                 启动面板（默认 0.0.0.0:8800）
@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS commands(
   status TEXT DEFAULT 'pending', result TEXT DEFAULT '', created INTEGER, done INTEGER);
 CREATE TABLE IF NOT EXISTS history(rig_id TEXT, ts INTEGER, hs REAL, power REAL, tmax REAL, algo TEXT);
 CREATE INDEX IF NOT EXISTS ix_hist ON history(rig_id, ts);
+CREATE INDEX IF NOT EXISTS ix_hist_ts ON history(ts);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, rig_id TEXT, ts INTEGER, level TEXT, msg TEXT);
 CREATE INDEX IF NOT EXISTS ix_ev ON events(ts);
 """
@@ -141,7 +142,7 @@ def init_db(quiet=False):
         sset("admin_pass", hash_pw(pw))
         if not quiet:
             print("=" * 60)
-            print(" MinerHub 首次启动，管理员密码: %s" % pw)
+            print(" MinerHubX 首次启动，管理员密码: %s" % pw)
             print(" Farm Key: %s" % sget("farm_key"))
             print("=" * 60, flush=True)
 
@@ -700,7 +701,7 @@ BOT_ACTIONS = {"mine": "start_miner", "stop": "stop_miner", "restart": "restart_
                "reboot": "reboot", "shutdown": "shutdown", "wake": "wol"}
 
 def help_text():
-    return "⛏ <b>MinerHub 机器人</b>\n\n" + "\n".join("/%s — %s" % (c, h(d)) for c, d in BOT_COMMANDS) + \
+    return "⛏ <b>MinerHubX 机器人</b>\n\n" + "\n".join("/%s — %s" % (c, h(d)) for c, d in BOT_COMMANDS) + \
            "\n\n矿机名不区分大小写，可只写开头几个字母（唯一即可）。"
 
 def find_rigs(target):
@@ -806,7 +807,7 @@ def tg_handle(u):
     cmd = parts[0][1:].split("@")[0].lower()
     arg = parts[1] if len(parts) > 1 else ""
     if cid != my_chat:
-        tg_send_now("这个会话的 Chat ID 是 <code>%s</code>\n请把它填到 MinerHub 面板【设置 → Telegram】里。" % cid, chat=cid)
+        tg_send_now("这个会话的 Chat ID 是 <code>%s</code>\n请把它填到 MinerHubX 面板【设置 → Telegram】里。" % cid, chat=cid)
         return
     if sget("tg_bot_cmds") != "1":
         if cmd in ("start", "help"):
@@ -913,6 +914,50 @@ def api_rig_detail(rid, hours=24):
     })
     return d
 
+def api_farm_history(hours="24"):
+    if str(hours) not in ("6", "24", "72", "168"):
+        return {"ok": False, "error": "时间范围应为 6、24、72 或 168 小时"}
+    now = int(time.time())
+    start = ((now - int(hours) * 3600 + 59) // 60) * 60
+    end = (now // 60) * 60
+    # Heartbeats arrive at different times. Reconstruct minute totals from each
+    # rig's latest sample, and stop carrying it after one sampling + offline window.
+    hold = HIST_EVERY + OFFLINE_SEC
+    rows = q("SELECT rig_id,ts,hs,power,algo FROM history WHERE ts>=? AND ts<=? ORDER BY rig_id,ts,rowid",
+             (start - hold, now))
+    if not rows:
+        return {"ok": True, "history": [], "algorithms": [], "step_seconds": 60}
+    minutes = {}
+    algorithms = set()
+    for i, row in enumerate(rows):
+        until = min(end, row["ts"] + hold)
+        if i + 1 < len(rows) and rows[i + 1]["rig_id"] == row["rig_id"]:
+            until = min(until, rows[i + 1]["ts"] - 1)
+        first = max(start, ((row["ts"] + 59) // 60) * 60)
+        algo = row["algo"] or ("未知算法" if row["hs"] else "")
+        if algo and first <= until:
+            algorithms.add(algo)
+        for ts in range(first, until + 1, 60):
+            p = minutes.setdefault(ts, {"hs": {}, "power": 0})
+            if algo:
+                p["hs"][algo] = p["hs"].get(algo, 0) + (row["hs"] or 0)
+            p["power"] += row["power"] or 0
+    # Average already-summed minute values; never add several samples from the
+    # same rig or keep an offline rig's last reading indefinitely.
+    count = (end - start) // 60 + 1
+    stride = max(1, (count + 719) // 720)
+    history = []
+    for first in range(start, end + 1, stride * 60):
+        last = min(end, first + (stride - 1) * 60)
+        samples = [minutes[ts] for ts in range(first, last + 1, 60) if ts in minutes]
+        history.append({
+            "ts": last,
+            "hs": {a: sum(p["hs"].get(a, 0) for p in samples) / len(samples)
+                   for a in sorted(algorithms)} if samples else None,
+            "power": sum(p["power"] for p in samples) / len(samples) if samples else None,
+        })
+    return {"ok": True, "history": history, "algorithms": sorted(algorithms), "step_seconds": stride * 60}
+
 def save_row(table, fields, body):
     vals = {f: body.get(f) for f in fields}
     for f in fields:
@@ -934,6 +979,8 @@ SCHED_FIELDS = ["target", "action", "at", "days", "enabled", "note"]
 def handle_api(method, path, body, qs):
     if path == "/api/state":
         return api_state()
+    if path == "/api/farm/history" and method == "GET":
+        return api_farm_history((qs.get("hours") or ["24"])[0])
     m = re.match(r"^/api/rig/([\w.\-]+)$", path)
     if m and method == "GET":
         return api_rig_detail(m.group(1), fnum((qs.get("hours") or ["24"])[0], 24))
@@ -1029,7 +1076,7 @@ def handle_api(method, path, body, qs):
         return {"ok": True, "farm_key": sget("farm_key")}
     if path == "/api/settings/test_tg" and method == "POST":
         try:
-            tg_send_now("✅ MinerHub 测试消息：Telegram 通知已配置成功\n发送 /help 查看机器人命令")
+            tg_send_now("✅ MinerHubX 测试消息：Telegram 通知已配置成功\n发送 /help 查看机器人命令")
         except Exception as e:
             return {"ok": False, "error": "发送失败：%s" % e}
         return {"ok": True, "msg": "测试消息已发送"}
@@ -1057,7 +1104,7 @@ def entrance():
     return re.sub(r"[^A-Za-z0-9_-]", "", sget("entrance") or "")
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "MinerHub/" + VERSION
+    server_version = "MinerHubX/" + VERSION
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *a):
@@ -1222,7 +1269,7 @@ def main():
     threading.Thread(target=tg_bot_loop, daemon=True).start()
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     srv.daemon_threads = True
-    print("MinerHub %s 已启动: http://%s:%d  （时区 %s）" % (VERSION, HOST, PORT, sget("tz")), flush=True)
+    print("MinerHubX %s 已启动: http://%s:%d  （时区 %s）" % (VERSION, HOST, PORT, sget("tz")), flush=True)
     srv.serve_forever()
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 <div align="center">
 
-# ⛏️ MinerHub
+# ⛏️ MinerHubX
 
 **Self-hosted mining farm dashboard · a free HiveOS alternative**
 
@@ -8,9 +8,11 @@ Hashrate & temperature monitoring · Overclocking · Scheduled power on/off · R
 
 [中文](README.md) · [English](README_EN.md)
 
-By **LINGDU (零度解说)** · Blog <https://www.freedidi.com> · YouTube <https://www.youtube.com/@lingdujieshuo>
+Maintained by **[Terry577](https://github.com/Terry577/MinerHubX)** · Original author: **LINGDU (零度解说)** · Blog <https://www.freedidi.com> · YouTube <https://www.youtube.com/@lingdujieshuo>
 
 </div>
+
+MinerHubX is based on [MinerHub](https://github.com/lingdujieshuo/MinerHub), adding farm-wide hashrate and total GPU power history charts while retaining the original MIT license and copyright notice.
 
 ---
 
@@ -20,13 +22,13 @@ By **LINGDU (零度解说)** · Blog <https://www.freedidi.com> · YouTube <http
 
 ## Contents
 
-- [Why MinerHub](#why-minerhub)
+- [Why MinerHubX](#why-minerhub)
 - [Features](#features)
 - [Screenshots](#screenshots)
 - [How it works](#how-it-works)
 - [Step 1: Deploy the dashboard](#step-1-deploy-the-dashboard)
 - [Step 2: Connect your rigs](#step-2-connect-your-rigs)
-  - [Option A: MinerHub OS USB image (recommended)](#option-a-minerhub-os-usb-image-recommended)
+  - [Option A: MinerHubX OS USB image (recommended)](#option-a-minerhub-os-usb-image-recommended)
   - [Option B: Install the agent on an existing Ubuntu](#option-b-install-the-agent-on-an-existing-ubuntu)
 - [Step 3: Start mining](#step-3-start-mining)
 - [User guide](#user-guide)
@@ -35,14 +37,14 @@ By **LINGDU (零度解说)** · Blog <https://www.freedidi.com> · YouTube <http
 - [Repository layout](#repository-layout)
 - [License & disclaimer](#license--disclaimer)
 
-## Why MinerHub
+## Why MinerHubX
 
 HiveOS started charging extra, while a small farm only needs a handful of things: see hashrate and temperatures, overclock, power rigs on and off on a schedule, reboot them remotely when something breaks, and get notified.
 
-MinerHub is **one Python file for the dashboard and one Python file for the rig agent**. You run it on your own server, so all data stays with you: no subscription and no third party in between.
+MinerHubX is **one Python file for the dashboard and one Python file for the rig agent**. You run it on your own server, so all data stays with you: no subscription and no third party in between.
 
 - The dashboard and agent use **only the Python 3 standard library**: no pip, no Docker, no database server (everything lives in a single SQLite file).
-- For rigs there is **MinerHub OS**, a minimal Ubuntu Server 24.04 with the NVIDIA driver, SRBMiner-MULTI and the agent built in. Flash it to a USB stick and boot.
+- For rigs there is **MinerHubX OS**, a minimal Ubuntu Server 24.04 with the NVIDIA driver, SRBMiner-MULTI and the agent built in. Flash it to a USB stick and boot.
 - Out of the box it mines **Quantus (algorithm `quantus`)** and **Pearl (algorithm `pearlhash`)** with SRBMiner-MULTI. Any other algorithm supported by SRBMiner can be entered in a flight sheet.
 
 ## Features
@@ -77,7 +79,7 @@ MinerHub is **one Python file for the dashboard and one Python file for the rig 
 
 ```
 ┌──────────────────────┐        HTTP(S)          ┌────────────────────────────┐
-│  MinerHub dashboard   │ ◀── heartbeat/stats ─── │  Rig 1: agent + SRBMiner    │
+│  MinerHubX dashboard   │ ◀── heartbeat/stats ─── │  Rig 1: agent + SRBMiner    │
 │  server.py + SQLite   │ ─── config/commands ──▶ │  Rig 2: agent + SRBMiner    │
 │  (LAN box or VPS)     │                         │  … any number of rigs       │
 └──────────┬───────────┘                         └────────────────────────────┘
@@ -96,8 +98,8 @@ Any Ubuntu / Debian machine works: a small LAN box, one of your rigs, or a VPS. 
 
 ```bash
 # 1. Get the code
-git clone https://github.com/lingdujieshuo/MinerHub.git
-cd MinerHub/server
+git clone https://github.com/Terry577/MinerHubX.git
+cd MinerHubX/server
 
 # 2. Install (default port 8800; for another port: sudo bash install-server.sh 9000)
 sudo bash install-server.sh
@@ -125,7 +127,7 @@ sudo MINERHUB_DATA=/opt/minerhub-server/data python3 /opt/minerhub-server/server
 # Change the security suffix ("off" disables it)
 sudo MINERHUB_DATA=/opt/minerhub-server/data python3 /opt/minerhub-server/server.py entrance NEW_SUFFIX
 # Upgrade: pull the latest code and run the installer again (data and password are kept)
-cd MinerHub && git pull && sudo bash server/install-server.sh
+cd MinerHubX && git pull && sudo bash server/install-server.sh
 ```
 
 ### Running it on a public VPS (optional)
@@ -138,11 +140,11 @@ cd MinerHub && git pull && sudo bash server/install-server.sh
 
 Log in and copy the **Farm Key** from the Settings page. Rigs use this key to join your dashboard.
 
-### Option A: MinerHub OS USB image (recommended)
+### Option A: MinerHubX OS USB image (recommended)
 
-MinerHub OS is a minimal Ubuntu Server 24.04 that **boots straight into mining from a USB stick**:
+MinerHubX OS is a minimal Ubuntu Server 24.04 that **boots straight into mining from a USB stick**:
 
-- NVIDIA driver (precompiled kernel modules, works on first boot), SRBMiner-MULTI and the MinerHub agent are built in.
+- NVIDIA driver (precompiled kernel modules, works on first boot), SRBMiner-MULTI and the MinerHubX agent are built in.
 - Boots on Legacy BIOS and UEFI; any USB stick of 8 GB or more; the root partition grows to fill the stick on first boot.
 - Tuned for USB sticks: logs and temp files in RAM, no swap, no automatic updates, kernel and driver versions pinned, automatic filesystem repair after power loss.
 
@@ -151,8 +153,8 @@ MinerHub OS is a minimal Ubuntu Server 24.04 that **boots straight into mining f
 The image is about 1.5 GB, so it is not stored in this repository; build it once yourself. You need an Ubuntu 22.04 / 24.04 x86_64 machine (VM, VPS or any Linux box) with about 15 GB free:
 
 ```bash
-git clone https://github.com/lingdujieshuo/MinerHub.git
-cd MinerHub/os
+git clone https://github.com/Terry577/MinerHubX.git
+cd MinerHubX/os
 sudo SERVER=http://your-dashboard:8800 FARM_KEY=yourFarmKey bash build-image.sh
 # Output: os/out/minerhub-os-DATE.img.xz
 ```
@@ -220,6 +222,12 @@ To upgrade SRBMiner, run the same command with `SRB_UPDATE=1` in front.
 
 ## User guide
 
+### Farm trends
+
+The top of the **Rigs** page shows farm-wide hashrate and total GPU power charts for 6 hours, 24 hours, 3 days, or 7 days. Hover over a data point to see its time and value. Hashrate is grouped by algorithm; power includes all rigs.
+
+Charts use existing history, so no agent upgrade is needed. Power is the sum of GPU readings, excluding the motherboard, CPU, and PSU losses. Periods without reports appear as gaps.
+
 ### Flight sheets
 
 | Field | Meaning |
@@ -282,7 +290,7 @@ Starting points (RTX 30 series on Pearl; tune for stability on your own rigs):
 
 The bot only answers the chat ID you configured. If your server cannot reach Telegram, put a reverse-proxy address in **API URL**.
 
-### MinerHub OS commands (SSH user `miner`)
+### MinerHubX OS commands (SSH user `miner`)
 
 | Command | Action |
 |---|---|
@@ -298,7 +306,7 @@ The bot only answers the chat ID you configured. If your server cannot reach Tel
 - **The Farm Key is equivalent to root on your rigs** (it can send commands). Keep it private. If it leaks, regenerate it under Settings and reconfigure the rigs.
 - Keep the **security suffix** enabled and change the initial admin password.
 - On a public server, use an HTTPS reverse proxy and don't expose port 8800.
-- Change the default MinerHub OS password (`PASSWORD=` in `minerhub.txt`).
+- Change the default MinerHubX OS password (`PASSWORD=` in `minerhub.txt`).
 - Never post your Telegram bot token publicly.
 
 ## Troubleshooting
@@ -325,7 +333,7 @@ journalctl -u minerhub-server -f         # dashboard
 ## Repository layout
 
 ```
-MinerHub/
+MinerHubX/
 ├── server/                   Dashboard (copy to the dashboard server)
 │   ├── server.py             Backend: API, scheduler, watchdog policy, Telegram
 │   ├── install-server.sh     One-step install (/opt/minerhub-server + systemd)
@@ -334,7 +342,7 @@ MinerHub/
 │       └── dl/               Files rigs download from the dashboard
 │           ├── agent.py          Rig agent
 │           └── install-agent.sh  Rig install script
-├── os/                       MinerHub OS image builder
+├── os/                       MinerHubX OS image builder
 │   ├── build-image.sh        Build script (outputs os/out/*.img.xz)
 │   ├── config-partition/     Template for the USB MINERHUB config partition
 │   └── rootfs/               Files baked into the OS (boot config, systemd units, mh tool)
@@ -345,14 +353,14 @@ MinerHub/
 
 Released under the [MIT License](LICENSE).
 
-- MinerHub **does not include any mining software**. SRBMiner-MULTI is published separately by its author, downloaded from its official GitHub at install time, and charges its own developer fee.
+- MinerHubX **does not include any mining software**. SRBMiner-MULTI is published separately by its author, downloaded from its official GitHub at install time, and charges its own developer fee.
 - Mining involves electricity costs, hardware wear and price risk, and overclocking can make systems unstable. Make sure mining is legal where you live. Use at your own risk.
 
 ---
 
 <div align="center">
 
-If MinerHub helps you, please give it a ⭐ Star and follow the author:
+If MinerHubX helps you, please give it a ⭐ Star and follow the original author:
 
 📝 Blog: **[freedidi.com](https://www.freedidi.com)** · 📺 YouTube: **[零度解说 @lingdujieshuo](https://www.youtube.com/@lingdujieshuo)**
 

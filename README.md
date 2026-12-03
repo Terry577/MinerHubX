@@ -1,6 +1,6 @@
 <div align="center">
 
-# ⛏️ MinerHub
+# ⛏️ MinerHubX
 
 **自建矿场监控面板 · 免费的 HiveOS 替代方案**
 
@@ -8,9 +8,11 @@
 
 [中文](README.md) · [English](README_EN.md)
 
-作者：**零度解说（LINGDU）** · 博客 <https://www.freedidi.com> · YouTube <https://www.youtube.com/@lingdujieshuo>
+维护：**[Terry577](https://github.com/Terry577/MinerHubX)** · 原作者：**零度解说（LINGDU）** · 博客 <https://www.freedidi.com> · YouTube <https://www.youtube.com/@lingdujieshuo>
 
 </div>
+
+MinerHubX 基于 [MinerHub](https://github.com/lingdujieshuo/MinerHub) 开发，新增矿场总算力与总 GPU 功耗历史曲线，保留原项目的 MIT 许可证与版权声明。
 
 ---
 
@@ -24,7 +26,7 @@
 - [工作原理](#工作原理)
 - [第一步：部署面板](#第一步部署面板)
 - [第二步：接入矿机](#第二步接入矿机)
-  - [方式 A：MinerHub OS U 盘系统（推荐）](#方式-aminerhub-os-u-盘系统推荐)
+  - [方式 A：MinerHubX OS U 盘系统（推荐）](#方式-aminerhub-os-u-盘系统推荐)
   - [方式 B：在已有 Ubuntu 上安装 Agent](#方式-b在已有-ubuntu-上安装-agent)
 - [第三步：开始挖矿](#第三步开始挖矿)
 - [功能使用教程](#功能使用教程)
@@ -37,10 +39,10 @@
 
 HiveOS 开始额外收费，而小矿场真正需要的功能其实不多：看算力、看温度、超频、定时开关机、出问题能远程重启并且收到通知。
 
-MinerHub 用**一个 Python 文件做面板，一个 Python 文件做矿机 Agent**，部署在你自己的服务器上。数据全部在你手里，没有订阅费，也不经过任何第三方。
+MinerHubX 用**一个 Python 文件做面板，一个 Python 文件做矿机 Agent**，部署在你自己的服务器上。数据全部在你手里，没有订阅费，也不经过任何第三方。
 
 - 面板和 Agent **只用 Python 3 标准库**，不需要 pip、Docker 或数据库服务（数据存在一个 SQLite 文件里）。
-- 矿机端提供现成的 **MinerHub OS**：基于 Ubuntu Server 24.04，集成 NVIDIA 驱动、SRBMiner-MULTI 和 Agent，刻进 U 盘就能开机挖矿。
+- 矿机端提供现成的 **MinerHubX OS**：基于 Ubuntu Server 24.04，集成 NVIDIA 驱动、SRBMiner-MULTI 和 Agent，刻进 U 盘就能开机挖矿。
 - 当前支持用 SRBMiner-MULTI 挖 **Quantus（算法 `quantus`）** 和 **Pearl（算法 `pearlhash`）**，飞行表里也可以填其它 SRBMiner 支持的算法。
 - 飞行表可选矿工程序：SRBMiner-MULTI、LDMiner（Quantus 0 抽水）、**WildRig Multi**（Pearl 0 抽水，配合 pearlhash.xyz 矿池）。选 WildRig 时 Agent 会自动从作者 GitHub 下载 Linux 版。
 
@@ -76,7 +78,7 @@ MinerHub 用**一个 Python 文件做面板，一个 Python 文件做矿机 Agen
 
 ```
 ┌──────────────────────┐        HTTP(S)         ┌────────────────────────────┐
-│  MinerHub 面板        │ ◀──── 心跳 / 上报 ──── │  矿机 1：Agent + SRBMiner   │
+│  MinerHubX 面板        │ ◀──── 心跳 / 上报 ──── │  矿机 1：Agent + SRBMiner   │
 │  server.py + SQLite   │ ───── 下发配置/命令 ──▶ │  矿机 2：Agent + SRBMiner   │
 │  （局域网主机或 VPS）  │                        │  …… 任意多台                │
 └──────────┬───────────┘                        └────────────────────────────┘
@@ -95,8 +97,8 @@ MinerHub 用**一个 Python 文件做面板，一个 Python 文件做矿机 Agen
 
 ```bash
 # 1. 下载项目
-git clone https://github.com/lingdujieshuo/MinerHub.git
-cd MinerHub/server
+git clone https://github.com/Terry577/MinerHubX.git
+cd MinerHubX/server
 
 # 2. 一键安装（默认端口 8800；要换端口就写 sudo bash install-server.sh 9000）
 sudo bash install-server.sh
@@ -124,7 +126,7 @@ sudo MINERHUB_DATA=/opt/minerhub-server/data python3 /opt/minerhub-server/server
 # 修改安全入口后缀（写 off 关闭后缀）
 sudo MINERHUB_DATA=/opt/minerhub-server/data python3 /opt/minerhub-server/server.py entrance 新后缀
 # 升级面板：拉取最新代码后重新执行安装脚本（数据和密码会保留）
-cd MinerHub && git pull && sudo bash server/install-server.sh
+cd MinerHubX && git pull && sudo bash server/install-server.sh
 ```
 
 ### 放在公网 VPS 上（可选）
@@ -137,11 +139,11 @@ cd MinerHub && git pull && sudo bash server/install-server.sh
 
 先登录面板，在【设置】页复制 **Farm Key**。矿机凭这个密钥接入你的面板。
 
-### 方式 A：MinerHub OS U 盘系统（推荐）
+### 方式 A：MinerHubX OS U 盘系统（推荐）
 
-MinerHub OS 是一个精简的 Ubuntu Server 24.04，**刻进 U 盘就能开机挖矿**：
+MinerHubX OS 是一个精简的 Ubuntu Server 24.04，**刻进 U 盘就能开机挖矿**：
 
-- 集成 NVIDIA 驱动（预编译内核模块，开机即用）、SRBMiner-MULTI 和 MinerHub Agent。
+- 集成 NVIDIA 驱动（预编译内核模块，开机即用）、SRBMiner-MULTI 和 MinerHubX Agent。
 - 支持 Legacy BIOS 和 UEFI，8 GB 及以上 U 盘都能用，首次开机会自动扩容到整个 U 盘。
 - 专门为 U 盘做了优化：日志和临时文件放在内存里；没有 swap；关闭自动更新；锁定内核和驱动版本；意外断电后开机自动修复文件系统。
 
@@ -150,8 +152,8 @@ MinerHub OS 是一个精简的 Ubuntu Server 24.04，**刻进 U 盘就能开机�
 镜像约 1.5 GB，不放在仓库里，需要自己构建一次。准备一台 Ubuntu 22.04 / 24.04 x86_64 机器（虚拟机、VPS 或任意一台 Linux 主机都行），留出约 15 GB 空闲空间：
 
 ```bash
-git clone https://github.com/lingdujieshuo/MinerHub.git
-cd MinerHub/os
+git clone https://github.com/Terry577/MinerHubX.git
+cd MinerHubX/os
 sudo SERVER=http://你的面板地址:8800 FARM_KEY=你的FarmKey bash build-image.sh
 # 产物：os/out/minerhub-os-日期.img.xz
 ```
@@ -219,6 +221,12 @@ curl -fsSL http://面板地址:8800/dl/install-agent.sh | sudo bash -s -- http:/
 
 ## 功能使用教程
 
+### 矿场趋势
+
+【矿机】页顶部显示所有矿机的总算力和总 GPU 功耗曲线，可切换 6 小时、24 小时、3 天、7 天，鼠标移到曲线数据点可查看时间和数值。使用不同算法的矿机按算法分别汇总算力；功耗始终汇总所有矿机。
+
+曲线读取已有历史记录，不需要升级 Agent。功耗为显卡读数之和，不含主板、CPU 和电源损耗；无上报数据的时段显示断点。
+
 ### 飞行表（挖什么、去哪挖）
 
 | 字段 | 说明 |
@@ -285,7 +293,7 @@ WildRig 的锁核心 / 锁显存 / 功耗墙由 Agent 在启动前用 `nvidia-sm
 
 机器人只响应你填写的那个 Chat ID。服务器访问不了 Telegram 时，可以在「API 地址」里填反代地址。
 
-### MinerHub OS 常用命令（SSH 登录用户名 `miner`）
+### MinerHubX OS 常用命令（SSH 登录用户名 `miner`）
 
 | 命令 | 作用 |
 |---|---|
@@ -301,7 +309,7 @@ WildRig 的锁核心 / 锁显存 / 功耗墙由 Agent 在启动前用 `nvidia-sm
 - **Farm Key 等同于矿机的 root 权限**（可以向矿机下发命令），不要外泄。如果泄露了，到【设置】里更换，再重新给矿机配置。
 - 面板请保留**安全入口后缀**，并修改默认管理员密码。
 - 放在公网时请使用 HTTPS 反向代理，不要直接暴露 8800 端口。
-- 修改 MinerHub OS 的默认登录密码（`minerhub.txt` 里的 `PASSWORD=`）。
+- 修改 MinerHubX OS 的默认登录密码（`minerhub.txt` 里的 `PASSWORD=`）。
 - 不要在公开场合发 Telegram Bot Token。
 
 ## 常见问题与排查
@@ -328,7 +336,7 @@ journalctl -u minerhub-server -f         # 面板日志
 ## 目录结构
 
 ```
-MinerHub/
+MinerHubX/
 ├── server/                   面板（上传到面板服务器）
 │   ├── server.py             后端：API、定时任务、看门狗策略、Telegram
 │   ├── install-server.sh     一键安装（/opt/minerhub-server + systemd）
@@ -337,7 +345,7 @@ MinerHub/
 │       └── dl/               矿机从面板自动下载的文件
 │           ├── agent.py          矿机端 Agent
 │           └── install-agent.sh  矿机一键安装脚本
-├── os/                       MinerHub OS 镜像构建
+├── os/                       MinerHubX OS 镜像构建
 │   ├── build-image.sh        构建脚本（输出 os/out/*.img.xz）
 │   ├── config-partition/     U 盘 MINERHUB 配置分区模板（minerhub.txt）
 │   └── rootfs/               打进系统的文件（开机配置、systemd 服务、mh 工具）
@@ -348,14 +356,14 @@ MinerHub/
 
 本项目基于 [MIT License](LICENSE) 开源。
 
-- MinerHub 本身**不包含任何挖矿程序**。SRBMiner-MULTI 由其作者另行发布，在安装时从官方 GitHub 下载，并按其规则收取开发者费用。
+- MinerHubX 本身**不包含任何挖矿程序**。SRBMiner-MULTI 由其作者另行发布，在安装时从官方 GitHub 下载，并按其规则收取开发者费用。
 - 挖矿有电费、硬件损耗和币价波动等风险，超频可能导致系统不稳定。请根据当地法律法规和自身情况决定是否挖矿，风险自负。
 
 ---
 
 <div align="center">
 
-如果这个项目对你有帮助，欢迎点个 ⭐ Star，也欢迎关注作者：
+如果这个项目对你有帮助，欢迎点个 ⭐ Star，也欢迎关注原作者：
 
 📝 博客：**[零度博客 freedidi.com](https://www.freedidi.com)** · 📺 YouTube：**[零度解说 @lingdujieshuo](https://www.youtube.com/@lingdujieshuo)**
 

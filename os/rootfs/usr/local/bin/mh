@@ -1,5 +1,5 @@
 #!/bin/bash
-# MinerHub OS 命令行小工具
+# MinerHubX OS 命令行小工具
 CFG=/mnt/minerhub/minerhub.txt
 case "${1:-status}" in
   status)

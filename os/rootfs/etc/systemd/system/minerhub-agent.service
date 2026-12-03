@@ -1,5 +1,5 @@
 [Unit]
-Description=MinerHub Agent (SRBMiner manager)
+Description=MinerHubX Agent (SRBMiner manager)
 After=network-online.target minerhub-boot.service
 Wants=network-online.target
 ConditionPathExists=/opt/minerhub/agent.json

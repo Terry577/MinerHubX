@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-#  MinerHub 面板端安装（任意一台 Ubuntu/Debian：局域网小主机、某台矿机或 VPS 都行）
+#  MinerHubX 面板端安装（任意一台 Ubuntu/Debian：局域网小主机、某台矿机或 VPS 都行）
 #  用法：把整个 server 目录上传后，在 server 目录里执行：
 #    sudo bash install-server.sh [端口，默认 8800]
 # =====================================================================
@@ -26,7 +26,7 @@ fi
 
 cat > /etc/systemd/system/minerhub-server.service <<EOF
 [Unit]
-Description=MinerHub Server (mining farm dashboard)
+Description=MinerHubX Server (mining farm dashboard)
 After=network-online.target
 
 [Service]
@@ -46,7 +46,7 @@ sleep 1
 
 IP="$(hostname -I | awk '{print $1}')"
 echo
-echo "✅ MinerHub 面板已启动（请收藏下面带后缀的地址）"
+echo "✅ MinerHubX 面板已启动（请收藏下面带后缀的地址）"
 [ "$FIRST" = "1" ] && echo "   管理员密码： $PW   （请登录后在【设置】里修改）"
 MINERHUB_DATA="$DST/data" MINERHUB_PORT="$PORT" MINERHUB_PUBLIC_URL="http://$IP:$PORT" python3 "$DST/server.py" info
 echo "   忘记密码： sudo MINERHUB_DATA=$DST/data python3 $DST/server.py passwd 新密码"

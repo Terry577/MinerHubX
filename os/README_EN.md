@@ -1,4 +1,4 @@
-# MinerHub OS — a flash-and-boot mining system on a USB stick
+# MinerHubX OS — a flash-and-boot mining system on a USB stick
 
 [中文](README.md) · English
 
@@ -6,7 +6,7 @@ A minimal Ubuntu Server 24.04 LTS with:
 
 - NVIDIA server driver (precompiled kernel modules, works on first boot without DKMS)
 - SRBMiner-MULTI
-- MinerHub agent (connects to your dashboard on boot)
+- MinerHubX agent (connects to your dashboard on boot)
 
 Boots on Legacy BIOS and UEFI, fits any USB stick of 8 GB or more, and grows to fill the stick on first boot.
 
@@ -55,7 +55,7 @@ The boot menu has a second entry, **"no NVIDIA driver / rescue"**, for troublesh
 Rebuild to change the driver version, upgrade SRBMiner, or pre-fill the dashboard address. You need an Ubuntu 22.04 / 24.04 x86_64 machine (VM or VPS is fine) with about 15 GB free:
 
 ```bash
-cd MinerHub/os
+cd MinerHubX/os
 sudo SERVER=http://192.168.1.10:8800 FARM_KEY=yourFarmKey bash build-image.sh
 # Output: os/out/minerhub-os-DATE.img.xz
 ```

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-MinerHub Agent —— 运行在每台 Ubuntu 矿机上（root，systemd 托管）
-项目主页 https://github.com/lingdujieshuo/MinerHub · 作者 零度解说 https://www.freedidi.com · https://www.youtube.com/@lingdujieshuo
+MinerHubX Agent —— 运行在每台 Ubuntu 矿机上（root，systemd 托管）
+项目主页 https://github.com/Terry577/MinerHubX · 基于 https://github.com/lingdujieshuo/MinerHub · 原作者 零度解说 https://www.freedidi.com · https://www.youtube.com/@lingdujieshuo
 零依赖：只用 Python 3 标准库，4G 内存的矿机也毫无压力。
 
 职责：
@@ -74,7 +74,7 @@ def ensure_wildrig():
         else:
             try:                                            # GitHub API 不通时退回内置的已知版本
                 req = urllib.request.Request("https://api.github.com/repos/andru-kun/wildrig-multi/releases/latest",
-                                             headers={"User-Agent": "MinerHub-Agent/" + VERSION})
+                                             headers={"User-Agent": "MinerHubX-Agent/" + VERSION})
                 with urllib.request.urlopen(req, timeout=30) as r:
                     rel = json.loads(r.read().decode("utf-8"))
                 for a in rel.get("assets") or []:
@@ -88,7 +88,7 @@ def ensure_wildrig():
             url = "https://github.com/andru-kun/wildrig-multi/releases/download/0.51.8/wildrig-multi-linux-0.51.8.tar.gz"
         tmp = tempfile.mkdtemp(prefix="wildrig-")
         pkg = os.path.join(tmp, "pkg.tar")
-        req = urllib.request.Request(url, headers={"User-Agent": "MinerHub-Agent/" + VERSION})
+        req = urllib.request.Request(url, headers={"User-Agent": "MinerHubX-Agent/" + VERSION})
         with urllib.request.urlopen(req, timeout=180) as r, open(pkg, "wb") as f:
             shutil.copyfileobj(r, f)
         with tarfile.open(pkg) as t:
@@ -171,7 +171,7 @@ def sh(cmd, timeout=20):
 def post(path, obj, timeout=15):
     req = urllib.request.Request(SERVER + path, data=json.dumps(obj, ensure_ascii=False).encode(),
                                  headers={"Content-Type": "application/json", "X-Farm-Key": FARM_KEY,
-                                          "User-Agent": "MinerHub-Agent/" + VERSION})
+                                          "User-Agent": "MinerHubX-Agent/" + VERSION})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
@@ -588,7 +588,7 @@ class Miner:
             except OSError:
                 pass
             self.logf = open(MINER_LOG, "ab", buffering=0)
-            self.logf.write(("\n===== %s MinerHub 启动矿工 =====\n%s %s\n" % (
+            self.logf.write(("\n===== %s MinerHubX 启动矿工 =====\n%s %s\n" % (
                 time.strftime("%F %T"), binary, " ".join(shlex.quote(s) for s in args))).encode())
             env = dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID", NO_COLOR="1")   # 混卡时 GPU 编号按插槽顺序，与 nvidia-smi 一致
             self.proc = subprocess.Popen([binary] + args, stdout=self.logf, stderr=subprocess.STDOUT,
@@ -883,7 +883,7 @@ def main():
     CUR_CFG = state.get("cfg")                     # 面板连不上时用上次的配置继续挖
     NET = net_info()
     prepare()
-    log("MinerHub Agent %s 启动，rig_id=%s，面板=%s" % (VERSION, RIG_ID, SERVER))
+    log("MinerHubX Agent %s 启动，rig_id=%s，面板=%s" % (VERSION, RIG_ID, SERVER))
     fails, loops = 0, 0
     while True:
         t0 = time.time()

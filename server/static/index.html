@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MinerHub 矿场</title>
+<title>MinerHubX 矿场</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7-12-7V9z' fill='%23f5b301'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -109,6 +109,21 @@ pre.out{background:#06090d;border:1px solid var(--line);border-radius:8px;paddin
 .chart{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px}
 .chart h4{margin:0 0 6px;font-size:13px;font-weight:500;color:var(--muted)}
 .chart svg{width:100%;height:180px;display:block}
+.farm-section{margin-bottom:20px}
+.farm-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.farm-card{min-width:0;padding:14px 16px}
+.farm-card .chart{border:0;padding:0;margin:10px 0 0;background:transparent}
+.farm-card .chart h4{font-size:12px;min-height:18px}
+.farm-card .chart h4 span{float:none!important}
+.farm-heading{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.farm-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}
+.farm-dot.power{background:var(--info)}
+.farm-metric{font-size:25px;line-height:1.5;font-weight:650;font-variant-numeric:tabular-nums;color:var(--accent2)}
+.farm-metric.power{color:#93c5fd}
+.farm-section select{width:auto;max-width:240px;padding:4px 8px;font-size:12px}
+.farm-note{font-size:12px;color:var(--muted);margin:8px 0 0}
+@media(max-width:900px){.farm-charts{grid-template-columns:1fr}}
+@media(max-width:500px){.farm-card svg text{font-size:18px}.farm-card{padding:12px}}
 
 /* modal */
 .modal{position:fixed;inset:0;z-index:60;display:none;align-items:flex-start;justify-content:center;background:rgba(0,0,0,.6);padding:5vh 16px;overflow:auto}
@@ -142,7 +157,7 @@ pre.out{background:#06090d;border:1px solid var(--line);border-radius:8px;paddin
 <body>
 
 <div id="login"><div class="box">
-  <div class="logo"><svg viewBox="0 0 32 32"><path d="M16 2l12 7v14l-12 7-12-7V9z" fill="#f5b301"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="#0a0e13"/></svg>MinerHub</div>
+  <div class="logo"><svg viewBox="0 0 32 32"><path d="M16 2l12 7v14l-12 7-12-7V9z" fill="#f5b301"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="#0a0e13"/></svg>MinerHubX</div>
   <div class="f"><label>管理员密码</label><input type="password" id="lpw" autofocus></div>
   <button class="btn primary" style="width:100%" id="lbtn">登录</button>
   <div class="muted" style="font-size:12px;margin-top:12px;text-align:center">忘记密码：在面板服务器执行 server.py passwd 新密码</div>
@@ -150,7 +165,7 @@ pre.out{background:#06090d;border:1px solid var(--line);border-radius:8px;paddin
 
 <header>
   <div class="hwrap">
-    <div class="logo"><svg viewBox="0 0 32 32"><path d="M16 2l12 7v14l-12 7-12-7V9z" fill="#f5b301"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="#0a0e13"/></svg>MinerHub <small id="ver"></small></div>
+    <div class="logo"><svg viewBox="0 0 32 32"><path d="M16 2l12 7v14l-12 7-12-7V9z" fill="#f5b301"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="#0a0e13"/></svg>MinerHubX <small id="ver"></small></div>
     <div class="chips" id="chips"></div>
     <span class="muted" style="font-size:12px" id="clock"></span>
     <button class="btn sm" id="logout">退出</button>
@@ -184,7 +199,8 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BASE = location.pathname.replace(/[^\/]*$/, '');   // 安全入口：/后缀/ 或 /
-const S = {st:null, tab:'rigs', sel:new Set(), rid:null, dtab:'ov', det:null, hours:24, cfgDirty:false};
+const S = {st:null, tab:'rigs', sel:new Set(), rid:null, dtab:'ov', det:null, hours:24, cfgDirty:false,
+  farmHours:24, farmAlgo:'', farm:null, farmError:'', farmLoaded:0, farmRequest:0, farmLoading:false};
 const ACT = {start_miner:'启动挖矿',stop_miner:'停止挖矿',restart_miner:'重启矿工',reboot:'重启系统',shutdown:'关机',wol:'网络唤醒',poweron:'定时开机'};
 const DAYN = ['','一','二','三','四','五','六','日'];
 
@@ -231,6 +247,7 @@ async function refresh(full){
   try{ S.st = await api('state'); }catch(e){ return; }
   renderHeader();
   if (full || S.tab==='rigs') renderTab();
+  if (S.tab==='rigs') loadFarmHistory();
   if (S.rid) loadDetail(false);
 }
 function renderHeader(){
@@ -251,12 +268,55 @@ function renderTab(){
 }
 
 /* ---------------------------------------------------------- 矿机列表 */
+async function loadFarmHistory(force=false){
+  if(!force && (S.farmLoading || (S.farm && Date.now()-S.farmLoaded<60000))) return;
+  const request=++S.farmRequest, hours=S.farmHours;
+  S.farmLoading=true;
+  try{
+    const data=await api('farm/history?hours='+hours);
+    if(request!==S.farmRequest) return;
+    S.farm=data; S.farmError=''; S.farmLoaded=Date.now();
+  }catch(e){ if(request===S.farmRequest) S.farmError=e.message; }
+  finally{
+    if(request===S.farmRequest){ S.farmLoading=false; renderFarm(); }
+  }
+}
+function setFarmHours(hours){
+  if(hours===S.farmHours) return;
+  S.farmHours=hours; S.farm=null; S.farmError=''; renderFarm(); loadFarmHistory(true);
+}
+function renderFarm(){ const box=$('#farmOverview'); if(box && S.tab==='rigs') box.innerHTML=vFarm(); }
+function vFarm(){
+  const online=S.st.rigs.filter(r=>r.online), live={}; let power=0;
+  online.forEach(r=>{ const s=rigSum(r); power+=s.power; const a=s.m.algo||(s.hs?'未知算法':''); if(a) live[a]=(live[a]||0)+s.hs; });
+  const algos=[...new Set([...(S.farm?.algorithms||[]),...Object.keys(live)])].sort();
+  if(!algos.includes(S.farmAlgo)) S.farmAlgo=algos[0]||'';
+  const algo=S.farmAlgo;
+  const points=(S.farm?.history||[]).map(p=>({ts:p.ts, hs:p.hs==null?null:(p.hs[algo]||0), power:p.power}));
+  const empty=S.farmError?'曲线加载失败，请重试':S.farm?'所选时段暂无历史数据':'正在加载历史数据…';
+  const options={hours:S.farmHours,width:640,padding:88,gap:(S.farm?.step_seconds||60)*2,empty,hover:true};
+  const buttons=[6,24,72,168].map(h=>`<button class="btn sm ${S.farmHours===h?'primary':''}" onclick="setFarmHours(${h})">${h<48?h+' 小时':h/24+' 天'}</button>`).join('');
+  const select=algos.length>1?`<select aria-label="算力算法" onchange="S.farmAlgo=this.value;renderFarm()">${algos.map(a=>`<option value="${esc(a)}" ${a===algo?'selected':''}>${esc(a)}</option>`).join('')}</select>`:'';
+  return `<section class="farm-section" aria-label="矿场历史曲线">
+    <div class="toolbar"><h2>矿场趋势</h2>${select}<span class="sp"></span>${buttons}</div>
+    <div class="farm-charts">
+      <div class="card farm-card"><div class="farm-heading"><span class="farm-dot"></span>总算力${algo?' · '+esc(algo):''}</div>
+        <div class="farm-metric">${fmtHs(live[algo]||0)}</div>
+        ${svgChart(points,'hs','#f5b301',fmtHs,'',options)}</div>
+      <div class="card farm-card"><div class="farm-heading"><span class="farm-dot power"></span>总 GPU 功耗</div>
+        <div class="farm-metric power">${(power/1000).toFixed(2)} kW</div>
+        ${svgChart(points,'power','#3b82f6',v=>(v/1000).toFixed(2)+' kW','',options)}</div>
+    </div>
+    <p class="farm-note">当前 ${online.length} / ${S.st.rigs.length} 台在线 · 历史每分钟采样，保留 7 天。功耗为所有显卡之和，不含主板、CPU 及电源损耗。${algos.length>1?'不同算法的算力分别查看。':''}
+      ${S.farmError?`<span class="warn">${esc(S.farmError)}</span> <button class="btn sm" onclick="loadFarmHistory(true)">重试</button>`:'无上报数据的时段显示断点。'}</p>
+  </section>`;
+}
 function vRigs(){
   const rigs=S.st.rigs;
-  if(!rigs.length) return `<div class="card empty"><h2>还没有矿机接入</h2><p>在每台 Ubuntu 矿机上执行【设置】页里的一键安装命令，矿机会自动出现在这里。</p><button class="btn primary" onclick="goTab('settings')">查看安装命令</button></div>`;
+  if(!rigs.length) return `<div id="farmOverview">${vFarm()}</div><div class="card empty"><h2>还没有矿机接入</h2><p>在每台 Ubuntu 矿机上执行【设置】页里的一键安装命令，矿机会自动出现在这里。</p><button class="btn primary" onclick="goTab('settings')">查看安装命令</button></div>`;
   S.sel.forEach(id=>{ if(!rigs.find(r=>r.id===id)) S.sel.delete(id); });
   const bulk=['start_miner','stop_miner','restart_miner','reboot','shutdown','wol'].map(a=>`<button class="btn sm ${a==='shutdown'||a==='reboot'?'danger':''}" data-bulk="${a}" ${S.sel.size?'':'disabled'}>${ACT[a]}</button>`).join('');
-  return `<div class="toolbar"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="selAll" ${S.sel.size&&S.sel.size===rigs.length?'checked':''}> 全选</label>
+  return `<div id="farmOverview">${vFarm()}</div><div class="toolbar"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="selAll" ${S.sel.size&&S.sel.size===rigs.length?'checked':''}> 全选</label>
     <span class="muted">${S.sel.size?'已选 '+S.sel.size+' 台':'勾选矿机可批量操作'}</span><span class="sp"></span>${bulk}</div>
     <div id="rigList">${rigs.map(rigCard).join('')}</div>`;
 }
@@ -414,17 +474,18 @@ function bindCfg(d){
   $('#c_save').onclick=async()=>{ await act('rig/'+encodeURIComponent(d.id)+'/save',{name:$('#c_name').value,flight_id:$('#c_fl').value,oc_id:$('#c_oc').value,notes:$('#c_notes').value},'已保存'); refresh(); loadDetail(false); };
   $('#c_del').onclick=async()=>{ if(!confirm('从面板移除？矿机上的 Agent 若还在运行，下次心跳会重新出现。')) return; await act('rig/'+encodeURIComponent(d.id)+'/delete',{},'已移除'); closeRig(); refresh(true); };
 }
-function svgChart(pts, key, color, fmt, title){
-  const W=900,H=180,P=46; const v=pts.map(p=>p[key]).filter(x=>x!=null);
-  if(pts.length<2||!v.length) return `<div class="chart"><h4>${title}</h4><div class="muted" style="padding:40px 0;text-align:center">数据不足（每分钟采样一次）</div></div>`;
+function svgChart(pts, key, color, fmt, title, options={}){
+  const W=options.width||900,H=180,P=options.padding||46,R=options.hover?30:10; const v=pts.map(p=>p[key]).filter(x=>x!=null);
+  if(pts.length<2||!v.length) return `<div class="chart"><h4>${title}</h4><div class="muted" style="padding:40px 0;text-align:center">${esc(options.empty||'数据不足（每分钟采样一次）')}</div></div>`;
   let mx=Math.max(...v), mn=Math.min(0,...v); if(mx===mn) mx=mn+1;
-  const t0=pts[0].ts, t1=pts[pts.length-1].ts||t0+1; const X=t=>P+(t-t0)/(t1-t0||1)*(W-P-10), Y=y=>H-22-(y-mn)/(mx-mn)*(H-36);
+  const t0=pts[0].ts, t1=pts[pts.length-1].ts||t0+1; const X=t=>P+(t-t0)/(t1-t0||1)*(W-P-R), Y=y=>H-22-(y-mn)/(mx-mn)*(H-36);
   let path='', seg=false;
-  pts.forEach((p,i)=>{ const y=p[key]; const gap=i>0&&p.ts-pts[i-1].ts>300; if(y==null||gap){seg=false; if(y==null) return;} path+=(seg?'L':'M')+X(p.ts).toFixed(1)+' '+Y(y).toFixed(1); seg=true; });
-  const grid=[0,.5,1].map(f=>{ const y=mn+(mx-mn)*f; return `<line x1="${P}" x2="${W-10}" y1="${Y(y)}" y2="${Y(y)}" stroke="#222d3a"/><text x="${P-6}" y="${Y(y)+4}" fill="#7f8c9c" font-size="11" text-anchor="end">${fmt(y)}</text>`; }).join('');
-  const xt=[0,.25,.5,.75,1].map(f=>{ const t=t0+(t1-t0)*f; const d=new Date(t*1000); const lab=(S.hours>24?(d.getMonth()+1)+'/'+d.getDate()+' ':'')+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); return `<text x="${X(t)}" y="${H-4}" fill="#7f8c9c" font-size="11" text-anchor="middle">${lab}</text>`; }).join('');
+  pts.forEach((p,i)=>{ const y=p[key]; const gap=i>0&&p.ts-pts[i-1].ts>(options.gap||300); if(y==null||gap){seg=false; if(y==null) return;} path+=(seg?'L':'M')+X(p.ts).toFixed(1)+' '+Y(y).toFixed(1); seg=true; });
+  const grid=[0,.5,1].map(f=>{ const y=mn+(mx-mn)*f; return `<line x1="${P}" x2="${W-R}" y1="${Y(y)}" y2="${Y(y)}" stroke="#222d3a"/><text x="${P-6}" y="${Y(y)+4}" fill="#7f8c9c" font-size="11" text-anchor="end">${fmt(y)}</text>`; }).join('');
+  const xt=[0,.25,.5,.75,1].map(f=>{ const t=t0+(t1-t0)*f; const d=new Date(t*1000); const lab=((options.hours||S.hours)>24?(d.getMonth()+1)+'/'+d.getDate()+' ':'')+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); return `<text x="${X(t)}" y="${H-4}" fill="#7f8c9c" font-size="11" text-anchor="${options.hover?(f===0?'start':f===1?'end':'middle'):'middle'}">${lab}</text>`; }).join('');
   const avg=v.reduce((a,b)=>a+b,0)/v.length;
-  return `<div class="chart"><h4>${title} <span style="float:right">平均 ${fmt(avg)} · 最高 ${fmt(Math.max(...v))}</span></h4><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${xt}<path d="${path}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>`;
+  const hover=options.hover?pts.filter(p=>p[key]!=null).map(p=>`<circle cx="${X(p.ts)}" cy="${Y(p[key])}" r="5" fill="transparent"><title>${esc(tm(p.ts)+' · '+fmt(p[key]))}</title></circle>`).join(''):'';
+  return `<div class="chart"><h4>${title} <span style="float:right">平均 ${fmt(avg)} · 最高 ${fmt(Math.max(...v))}</span></h4><svg role="img" aria-label="${esc(title||(key==='hs'?'算力历史曲线':'功耗历史曲线'))}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${xt}<path d="${path}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>${hover}</svg></div>`;
 }
 function dChart(d){
   const sel=[6,24,72,168].map(h=>`<button class="btn sm ${S.hours===h?'primary':''}" onclick="S.hours=${h};loadDetail(true)">${h<48?h+' 小时':h/24+' 天'}</button>`).join('');

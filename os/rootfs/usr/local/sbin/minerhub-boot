@@ -1,10 +1,10 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 """
-MinerHub OS 开机配置程序 —— 每次开机最早阶段运行（早于网络、SSH、Agent）
+MinerHubX OS 开机配置程序 —— 每次开机最早阶段运行（早于网络、SSH、Agent）
 读取 U 盘 MINERHUB 分区里的 minerhub.txt，应用：
   首次开机自动扩容根分区 / 生成 SSH 主机密钥 / 主机名（矿机名） / 时区 / 密码 /
-  SSH 公钥 / 网络（DHCP 或静态 IP） / MinerHub Agent 配置 / 控制台欢迎信息
+  SSH 公钥 / 网络（DHCP 或静态 IP） / MinerHubX Agent 配置 / 控制台欢迎信息
 """
 import glob, hashlib, json, os, re, shutil, subprocess, time
 
@@ -239,7 +239,7 @@ def set_issue(rig, cfg, nic_list, agent_ok):
     srv = cfg.get("SERVER", "") if agent_ok else "NOT CONFIGURED - edit minerhub.txt on the USB stick"
     mac = nic_list[0][1] if nic_list else "-"
     issue = (
-        "\n  MinerHub OS  |  rig: %s  |  \\l\n"
+        "\n  MinerHubX OS  |  rig: %s  |  \\l\n"
         "  IP: \\4   MAC: %s\n"
         "  Panel: %s\n"
         "  Login: miner  (password = PASSWORD in minerhub.txt)   Tools: mh status / mh log\n\n"

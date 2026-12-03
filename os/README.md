@@ -1,4 +1,4 @@
-# MinerHub OS —— 刻录即用的挖矿系统 U 盘
+# MinerHubX OS —— 刻录即用的挖矿系统 U 盘
 
 中文 · [English](README_EN.md)
 
@@ -6,7 +6,7 @@ Ubuntu Server 24.04 LTS 精简版，已经集成：
 
 - NVIDIA server 版驱动（使用预编译内核模块，开机即用，不需要 DKMS 编译）
 - SRBMiner-MULTI
-- MinerHub Agent（开机自动连接面板）
+- MinerHubX Agent（开机自动连接面板）
 
 支持 Legacy BIOS 和 UEFI 两种启动方式，8G 及以上 U 盘都能用，首次开机会自动扩容到整个 U 盘。
 
@@ -54,7 +54,7 @@ Ubuntu Server 24.04 LTS 精简版，已经集成：
 想换驱动版本、升级 SRBMiner，或者把面板地址直接预填进镜像时，可以自己构建。需要一台 Ubuntu 22.04 / 24.04 x86_64 机器（虚拟机或 VPS 都行），留 15G 空闲空间：
 
 ```bash
-cd minerhub/os
+cd MinerHubX/os
 sudo SERVER=http://192.168.1.10:8800 FARM_KEY=你的FarmKey bash build-image.sh
 # 产物在 os/out/minerhub-os-日期.img.xz
 ```

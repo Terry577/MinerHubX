@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-#  MinerHub 矿机端一键安装（Ubuntu 22.04 / 24.04，NVIDIA 显卡）
+#  MinerHubX 矿机端一键安装（Ubuntu 22.04 / 24.04，NVIDIA 显卡）
 #  用法（在矿机上执行，面板 → 设置 页面可直接复制带 Key 的命令）：
 #    curl -fsSL http://面板地址:8800/dl/install-agent.sh | sudo bash -s -- http://面板地址:8800 FARM_KEY [矿机名]
 #  可选环境变量：
@@ -74,7 +74,7 @@ PY
 echo "==> [4/5] 注册 systemd 服务（开机自启）"
 cat > /etc/systemd/system/minerhub-agent.service <<'EOF'
 [Unit]
-Description=MinerHub Agent (SRBMiner manager)
+Description=MinerHubX Agent (SRBMiner manager)
 After=network-online.target
 Wants=network-online.target
 

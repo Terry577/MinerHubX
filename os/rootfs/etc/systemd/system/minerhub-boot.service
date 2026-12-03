@@ -1,5 +1,5 @@
 [Unit]
-Description=MinerHub OS boot configuration (minerhub.txt on the USB stick)
+Description=MinerHubX OS boot configuration (minerhub.txt on the USB stick)
 DefaultDependencies=no
 Wants=mnt-minerhub.mount
 After=local-fs.target systemd-remount-fs.service mnt-minerhub.mount systemd-udev-trigger.service
