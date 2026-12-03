@@ -1,410 +1,302 @@
-<div align="center">
+# MinerHubX
 
-# ⛏️ MinerHubX
+A self-hosted NVIDIA mining-farm dashboard with rig management and a temporary PRL wallet.
 
-**Self-hosted mining farm dashboard · a free HiveOS alternative**
+**Current version: 1.2.0** · [中文](README.md) · [MIT License](LICENSE)
 
-Hashrate & temperature monitoring · Overclocking · Scheduled power on/off · Remote reboot/shutdown · Watchdog · Telegram alerts & bot
-
-[中文](README.md) · [English](README_EN.md)
-
-Maintained by **[Terry577](https://github.com/Terry577/MinerHubX)** · Original author: **LINGDU (零度解说)** · Blog <https://www.freedidi.com> · YouTube <https://www.youtube.com/@lingdujieshuo>
-
-</div>
-
-MinerHubX is based on [MinerHub](https://github.com/lingdujieshuo/MinerHub), adding farm-wide hashrate and total GPU power history charts while retaining the original MIT license and copyright notice.
-
----
-
-![Rigs overview](docs/images/01-rigs.png)
-
-> The dashboard UI is currently in Simplified Chinese; this guide names each screen in English.
+Run the dashboard on your Linux host or VPS. Agents connect from the rigs; manage them from a desktop or phone, with light and dark themes. No Docker or separate database server is required.
 
 ## Contents
 
-- [Why MinerHubX](#why-minerhub)
-- [Features](#features)
-- [Screenshots](#screenshots)
-- [How it works](#how-it-works)
-- [Step 1: Deploy the dashboard](#step-1-deploy-the-dashboard)
-- [Step 2: Connect your rigs](#step-2-connect-your-rigs)
-  - [Option A: MinerHubX OS USB image (recommended)](#option-a-minerhub-os-usb-image-recommended)
-  - [Option B: Install the agent on an existing Ubuntu](#option-b-install-the-agent-on-an-existing-ubuntu)
-- [Step 3: Start mining](#step-3-start-mining)
-- [User guide](#user-guide)
-- [Security](#security)
+- [Features and support](#features-and-support)
+- [Deploy the dashboard](#deploy-the-dashboard)
+- [Connect rigs and start mining](#connect-rigs-and-start-mining)
+- [Temporary PRL wallet](#temporary-prl-wallet)
+- [Automatic transfers](#automatic-transfers)
+- [Daily management](#daily-management)
+- [Updates and maintenance](#updates-and-maintenance)
+- [Data and backups](#data-and-backups)
 - [Troubleshooting](#troubleshooting)
 - [Repository layout](#repository-layout)
-- [License & disclaimer](#license--disclaimer)
+- [License and credits](#license-and-credits)
 
-## Why MinerHubX
+## Features and support
 
-HiveOS started charging extra, while a small farm only needs a handful of things: see hashrate and temperatures, overclock, power rigs on and off on a schedule, reboot them remotely when something breaks, and get notified.
-
-MinerHubX uses a Python dashboard and rig agent. Version 1.1.0 adds a separate wallet module using official Oyster for synchronization and signing. Run it on your own server and keep custody of your data without a subscription.
-
-- The core dashboard and agent use the Python standard library: no Docker or database server (data lives in SQLite). Passkeys in 1.0.4 use `webauthn`, installed automatically in an isolated Python environment by the dashboard installer. The agent gains no dependencies.
-- For rigs there is **MinerHubX OS**, a minimal Ubuntu Server 24.04 with the NVIDIA driver, SRBMiner-MULTI and the agent built in. Flash it to a USB stick and boot.
-- Out of the box it mines **Quantus (algorithm `quantus`)** and **Pearl (algorithm `pearlhash`)** with SRBMiner-MULTI. Any other algorithm supported by SRBMiner can be entered in a flight sheet.
-
-## Features
-
-| Area | What you get |
+| Area | Current features |
 |---|---|
-| **Monitoring** | Farm / rig / per-GPU hashrate, temperature, fan, power, core & memory clocks, efficiency, accepted/rejected shares, miner uptime; 24 h / 7 day charts; works well on phones |
-| **Flight sheets** | Save "coin + pool + wallet" as a template and assign it to many rigs; `%RIG%` is replaced by the rig name; built-in templates for Quantus · Kryptex, Quantus · LuckyPool and Pearl · Kryptex |
-| **Overclocking** | Locked core/memory clocks, core/memory offsets, power limit, fan; **HiveOS-style per-GPU values** (`1680 1560 1560 …`); works headless (applied via NVML) |
-| **Remote control** | Start/stop mining, restart miner, reboot, shut down, Wake-on-LAN; bulk actions on selected rigs; live miner log |
-| **Scheduler** | Power on, power off, start/stop mining or reboot at set times on chosen weekdays; one-click "daytime mining" template; power-on uses the motherboard RTC alarm plus WOL as a fallback |
-| **Watchdog** | Restarts a crashed miner; restarts the miner after N minutes of zero hashrate; reboots the system if that keeps failing; stops on over-temperature and resumes when cool; detects lost GPUs; forces a reboot via sysrq if the system hangs |
-| **Telegram** | Unexpected offline, back online, over-temperature, lost GPU, watchdog actions, hashrate drop, scheduler results, daily report; **bot commands**: `/status` `/rig` `/report` `/mine` `/stop` `/restart` `/reboot` `/shutdown` `/wake` `/mute` |
-| **Security** | Secret URL suffix; login throttling and CAPTCHA; Passkey sign-in; 30-day remembered sessions and revocation; rigs authenticate with a Farm Key |
-| **Temporary PRL wallet** | Create/import an English BIP39 wallet; balances, sync, receive QR, recent transactions, manual and threshold-based automatic sending; encrypted mnemonic storage; wallet Passkey authorization for manual operations and standing auto-transfer rules |
-| **Offline tolerance** | If the dashboard or network goes down, rigs keep mining with their last configuration |
+| Monitoring | Online status, rig/GPU hashrate, temperature, fans, GPU power, clocks, shares and miner uptime |
+| History | Farm hashrate and total GPU power over 6 hours, 24 hours, 3 days or 7 days; hashrate is grouped by algorithm |
+| Flight sheets | Algorithms, pools, wallets and launch arguments; SRBMiner-MULTI, LDMiner and WildRig Multi |
+| Rig operations | Per-GPU overclock settings, batch start/stop, miner/system restart, shutdown, logs and remote terminal |
+| Scheduling and protection | Scheduled actions, RTC/WOL wake-up, miner supervision, zero-hashrate recovery and temperature protection |
+| Notifications | Events, Telegram alerts, daily reports and bot commands |
+| Authentication | Passwords, login throttling, conditional CAPTCHA, 30-day remembered sessions, Passkey sign-in and separate wallet authority |
+| PRL wallet | Create/import, balances, sync progress, receive QR, three fee tiers, manual sends and mnemonic view/export |
+| Auto transfer | Fixed threshold payments to an approved address, Passkey-authorized rules, immediate disable, fee protection and uncertainty handling |
 
-## Screenshots
+### Requirements
 
-| Flight sheet | Overclocking (per-GPU values) |
+| Component | Environment |
 |---|---|
-| ![Flight sheet](docs/images/02-flight-sheet.png) | ![Overclocking](docs/images/03-overclock.png) |
+| Dashboard | Ubuntu/Debian with systemd and Python 3.10+; the installer creates an isolated Python environment |
+| Rig agent | Intended for native Ubuntu 22.04/24.04, x86_64 and NVIDIA GPUs with a working `nvidia-smi` |
+| MinerHubX OS | Buildable Ubuntu Server 24.04 rig image with Legacy BIOS/UEFI support |
+| Wallet backend | Official Oyster v1.5.8, verified against a pinned SHA-256; automatic download supports Linux amd64/arm64 |
 
-| Scheduler | Event log |
-|---|---|
-| ![Scheduler](docs/images/04-schedule.png) | ![Events](docs/images/05-events.png) |
+There is currently no native Windows agent; WSL is not a fully supported rig environment. Overclocking, fan control, RTC and WOL also depend on the GPU, driver, motherboard and network.
 
-| Telegram notifications / bot | Mobile |
-|---|---|
-| ![Telegram](docs/images/06-telegram.png) | <img src="docs/images/07-mobile.png" width="300"> |
+Power charts show the **sum of GPU power readings**, excluding the motherboard, CPU and PSU losses. They are not wall-power measurements. History is sampled each minute and retained for seven days; missing reports appear as gaps.
 
-## How it works
+## Deploy the dashboard
 
-```
-┌──────────────────────┐        HTTP(S)          ┌────────────────────────────┐
-│  MinerHubX dashboard   │ ◀── heartbeat/stats ─── │  Rig 1: agent + SRBMiner    │
-│  server.py + SQLite   │ ─── config/commands ──▶ │  Rig 2: agent + SRBMiner    │
-│  (LAN box or VPS)     │                         │  … any number of rigs       │
-└──────────┬───────────┘                         └────────────────────────────┘
-           │ browser / phone                     ▲
-           ▼                                     │ RTC alarm wake-up / Wake-on-LAN
-          you  ──────── Telegram bot ─────────────┘
-```
+### 1. Install
 
-- The **agent** on each rig sends a heartbeat every 10 seconds with hashrate and sensor data, and picks up its flight sheet, overclock profile and pending commands.
-- Every connection is **started by the rig**, so rigs need no public IP and no open ports.
-- The agent starts and supervises the miner and runs the watchdog, thermal protection and scheduled shutdowns locally.
-
-## Step 1: Deploy the dashboard
-
-Use an Ubuntu / Debian machine: a small LAN box, one of your rigs, or a VPS. Full functionality requires Python 3.10+ (included in Ubuntu 22.04/24.04). The installer sets up the Passkey dependency automatically.
-
-```bash
-# 1. Get the code
-git clone https://github.com/Terry577/MinerHubX.git
-cd MinerHubX/server
-
-# 2. Install (default port 8800; for another port: sudo bash install-server.sh 9000)
-sudo bash install-server.sh
-```
-
-When it finishes, the installer prints:
-
-- **The admin password.** Change it under Settings after logging in.
-- **The dashboard URL with its security suffix**, e.g. `http://192.168.1.10:8800/a7k2m9x4q1/`. Bookmark it. The bare URL without the suffix returns 404, which protects against scanning and brute force.
-- **The rig install command**, used in Option B.
-
-Installed files:
-
-| Path | Purpose |
-|---|---|
-| `/opt/minerhub-server/server.py`, `static/` | Dashboard program |
-| `/opt/minerhub-server/data/minerhub.db` | Dashboard data only; wallet material requires a separate backup |
-| `/opt/minerhub-server/wallet-data/` | Wallet database, encrypted recovery material, Oyster data, and operation journal |
-| `/opt/minerhub-server/wallet-secrets/wallet.key` | Separate wallet encryption key, mode 0600; preserve securely with wallet backups. Existing 1.1.0 keys stay at their original path |
-| systemd service `minerhub-server` | Starts on boot; logs via `journalctl -u minerhub-server -f` |
-
-Maintenance:
-
-```bash
-# Reset the admin password
-sudo MINERHUB_DATA=/opt/minerhub-server/data python3 /opt/minerhub-server/server.py passwd NEW_PASSWORD
-# Change the security suffix ("off" disables it)
-sudo MINERHUB_DATA=/opt/minerhub-server/data python3 /opt/minerhub-server/server.py entrance NEW_SUFFIX
-# Upgrade: pull the latest code and run the installer again (data and password are kept)
-cd MinerHubX && git pull && sudo bash server/install-server.sh
-```
-
-### Running it on a public VPS (optional)
-
-1. Put a reverse proxy (Nginx, 1Panel, aaPanel …) in front of `127.0.0.1:8800` with HTTPS.
-2. In the dashboard, set **Settings → Public URL** to `https://your-domain`. The rig install command then uses that address.
-3. Do **not** expose port 8800 directly; open only 443.
-
-## Step 2: Connect your rigs
-
-Log in and copy the **Farm Key** from the Settings page. Rigs use this key to join your dashboard.
-
-### Option A: MinerHubX OS USB image (recommended)
-
-MinerHubX OS is a minimal Ubuntu Server 24.04 that **boots straight into mining from a USB stick**:
-
-- NVIDIA driver (precompiled kernel modules, works on first boot), SRBMiner-MULTI and the MinerHubX agent are built in.
-- Boots on Legacy BIOS and UEFI; any USB stick of 8 GB or more; the root partition grows to fill the stick on first boot.
-- Tuned for USB sticks: logs and temp files in RAM, no swap, no automatic updates, kernel and driver versions pinned, automatic filesystem repair after power loss.
-
-**1) Build the image**
-
-The image is about 1.5 GB, so it is not stored in this repository; build it once yourself. You need an Ubuntu 22.04 / 24.04 x86_64 machine (VM, VPS or any Linux box) with about 15 GB free:
+On the dashboard server:
 
 ```bash
 git clone https://github.com/Terry577/MinerHubX.git
-cd MinerHubX/os
-sudo SERVER=http://your-dashboard:8800 FARM_KEY=yourFarmKey bash build-image.sh
-# Output: os/out/minerhub-os-DATE.img.xz
+cd MinerHubX
+sudo bash server/install-server.sh
 ```
 
-> `SERVER` and `FARM_KEY` are optional here; you can set them in the config file after flashing.
-> More build options are in [os/README_EN.md](os/README_EN.md).
+The default port is `8800`. The first install generates an admin password and a secret URL suffix, then prints the dashboard address and rig connection details. Save the complete URL and change the initial password after signing in.
 
-**2) Flash it**
-
-Use [balenaEtcher](https://etcher.balena.io/) (it accepts `.img.xz` directly) or Rufus in DD image mode.
-
-**3) Edit the config**
-
-After flashing, a drive named **MINERHUB** appears on your computer. Open `minerhub.txt` in a text editor:
-
-```ini
-# Dashboard address reachable from the rig (WITHOUT the security suffix)
-SERVER=http://192.168.1.10:8800
-# Farm Key from the dashboard Settings page
-FARM_KEY=yourFarmKey
-# Rig name: empty = rig-<last 6 hex digits of the NIC MAC>
-RIG_NAME=
-# Console / SSH password for user "miner" - change the default
-PASSWORD=minerhub
-# Empty = DHCP (recommended)
-STATIC_IP=
-```
-
-> Put comments on their own line, never after a value.
-
-**4) Boot the rig from the stick**
-
-Select the USB stick as the boot device in the BIOS. About a minute later, the rig shows up under **Rigs**.
-
-> 💡 You can flash the same config onto as many sticks as you like; names are generated from the NIC MAC, so they never collide.
-> ⚠️ After **swapping the motherboard** the MAC changes and the rig reappears under a new name. Set `RIG_NAME=` on each stick to keep a stable name.
-
-**Recommended BIOS settings:**
-
-- Disable Secure Boot; put the USB stick first in the boot order.
-- On multi-GPU boards enable **Above 4G Decoding**. If GPUs go missing or the board hangs at POST, set the PCIe link speed to **Gen1 / Gen2**.
-- **Restore on AC Power Loss = Power On**, so rigs come back after a power cut.
-- For scheduled power-on: enable **Wake on RTC / Resume by RTC Alarm** (By OS) and **Wake on LAN**.
-
-### Option B: Install the agent on an existing Ubuntu
-
-Requirements: Ubuntu Server 22.04 / 24.04 with a working NVIDIA driver (`nvidia-smi` prints your GPUs). If the driver is missing, run `sudo ubuntu-drivers install && sudo reboot` first.
-
-Copy the install command from **Settings** and run it on each rig. The rig name at the end is optional:
+For a custom port, such as `9000`:
 
 ```bash
-curl -fsSL http://your-dashboard:8800/dl/install-agent.sh | sudo bash -s -- http://your-dashboard:8800 <FARM_KEY> rig-01
+sudo bash server/install-server.sh 9000
 ```
 
-The script installs dependencies, downloads the latest SRBMiner, installs the agent, enables it on boot, disables sleep and enables sysrq. The rig appears in the dashboard a few seconds later.
+The installer installs dependencies, configures the `minerhub-server` service and downloads Oyster. **Installation does not create a wallet, import a mnemonic or enable automatic transfers.** To skip the wallet binary:
 
-To upgrade SRBMiner, run the same command with `SRB_UPDATE=1` in front.
+```bash
+sudo env MINERHUB_SKIP_OYSTER=1 bash server/install-server.sh
+```
 
-## Step 3: Start mining
+### 2. Configure HTTPS and the public URL
 
-1. **Create a flight sheet**: **Flight sheets → New**, click a quick template, enter your **wallet address** and save.
-2. **Create an overclock profile** (optional): **Overclock → New**. See the overclocking notes below.
-3. **Assign them**: open a rig's **Details → Config** and pick the flight sheet and overclock profile. The dashboard previews the final miner command line.
-4. Click **Start mining**. Per-GPU hashrate appears after about 10 seconds.
+Basic monitoring can be used on a LAN. **Passkeys and wallet authorization require a fixed HTTPS domain.** Only local development permits `http://localhost`; IP addresses cannot be used for Passkey registration.
 
-## User guide
+1. Configure an HTTPS reverse proxy to the dashboard port.
+2. Set **Settings → Public URL** to your domain, such as `https://miner.example.com`, without the secret suffix.
+3. Reopen the dashboard using its full HTTPS URL, including the secret suffix.
+4. For public deployments, restrict access to the backend port and expose the reverse proxy. Forward the scheme correctly and overwrite client-IP headers at the proxy.
 
-Switch between light and dark mode from the top-right button or login screen. Your browser remembers the choice; the first visit follows your system theme. On phones, a compact header, stacked metrics, and touch-friendly buttons keep rigs readable. Tap the GPU details button to expand individual GPU readings.
+Keep admin passwords, Farm Keys, Telegram tokens and wallet backups private. Treat the Farm Key as a credential that can control rigs.
 
-### Temporary PRL wallet (1.1.0)
+## Connect rigs and start mining
 
-> Use this wallet for temporary PRL storage only. Transfer funds out promptly; long-term storage is not recommended.
+### Existing Ubuntu rigs
 
-**1.1.1 fixes wallet status failures with systemd filesystem isolation.** Rerun the installer: it creates private `wallet-data/` and `wallet-secrets/` directories owned by the effective service user, and adds only those paths to `ReadWritePaths` in `30-wallet-storage.conf`. Existing deployment isolation is preserved. New master keys use `wallet-secrets/wallet.key`; existing 1.1.0 keys remain at the original path and are never moved or replaced. Custom wallet paths require corresponding service-user permissions and systemd write allowances.
+Confirm the NVIDIA driver and `nvidia-smi` work, then copy the rig install command from **Settings**. Replace the example URL and key:
 
-**1.1.2 improves fees and synchronization.** Fast/standard/economy use the desktop wallet's Blockbook estimates for 1/10/25-block targets over HTTPS, cached for 60 seconds. Only the block target is sent, with no wallet address, amount, or seed. Rates are per KB; the actual transaction size determines the total fee, and confirmation targets are estimates. Unavailable/stale quotes are clearly marked; advanced users can enter a custom rate. Sync shows connected peers, network height, and separate header/filter/wallet-scan progress. An unknown target or disconnected peers never produces a fabricated percentage.
+```bash
+curl -fsSL https://miner.example.com/dl/install-agent.sh | sudo bash -s -- https://miner.example.com 'YOUR_FARM_KEY' rig-01
+```
 
-Rerun `sudo bash server/install-server.sh` after upgrading. The installer installs dependencies and a SHA-256-pinned official **Oyster v1.5.8** binary; installation does not create a wallet or transfer funds. Existing custom dashboard ports are preserved. Configure an HTTPS public URL, bind a login Passkey, and open **PRL Wallet** to create or import a wallet. New wallets use 24 English BIP39 words; valid 12/15/18/21/24-word English phrases can be imported. This supports Oyster's default account without an additional BIP39 passphrase. Imports scan from the beginning; wait for synchronization before sending.
+Use the dashboard URL **without its secret suffix**. The final rig name is optional and defaults to the hostname; give different rigs distinct names.
 
-The first Passkey approving wallet creation/import becomes a wallet-authorized device. Login Passkeys are not automatically wallet-authorized. Existing wallet authorization is required to add/remove wallet devices; the last device cannot be removed. A device with wallet authority cannot be deleted directly from login settings. If all wallet devices are lost or the domain changes, bind a new login Passkey, then recover wallet authorization using the offline mnemonic and the new Passkey. This revokes the old wallet authority list without replacing the wallet. `passkeys-reset` only resets login credentials and does not grant wallet authority.
+The script installs dependencies, downloads SRBMiner-MULTI, installs the agent and systemd service, disables Linux sleep and enables sysrq. By default, agents report every ten seconds. Rigs initiate their connections and need neither public IPs nor inbound ports.
 
-Every manual send, mnemonic view/export, and authority change needs a new single-use Passkey assertion. Sending binds the destination, exact eight-decimal PRL amount and **PRL/kB fee rate** to the authorization. The rate is not an exact total fee; Oyster calculates the fee from actual transaction size. Submitted transactions still require on-chain confirmation. A timeout/crash leaves an uncertain operation blocked from further sends; the panel never retries it. Refresh reconciles only a unique matching wallet transaction. Otherwise verify the records or recover in the official wallet before attempting another transfer.
+### MinerHubX OS
 
-Mnemonic views hide after 30 seconds and on tab hiding/modal close; recovery words are not written to browser persistent storage. Exports are plaintext files intended for secure offline backup. The encrypted vault and operation contents use AES-256-GCM with a separate 0600 master-key file. Oyster runs as a separate managed process in SPV mode; its TLS RPC listens only on loopback port 54427 and its certificate is verified. Signing unlocks for at most 30 seconds and locks immediately afterward. Passkeys enforce application authorization; the server and encryption key remain part of the hot-wallet trust boundary.
+The repository provides an image builder; build the image yourself. From the project root on an Ubuntu 22.04/24.04 x86_64 build host:
 
-Back up the offline mnemonic. Full instance recovery additionally requires `wallet-data/`, the separate `wallet.key`, and dashboard `data/`; stop the service before copying live database directories for a consistent backup. Losing the master key cannot be repaired by the login password. Optional environment variables: `MINERHUB_WALLET_DIR`, `MINERHUB_WALLET_KEY_FILE`, `MINERHUB_OYSTER`, `MINERHUB_WALLET_PORT`. Manual installs also need `python server/install-wallet.py server/bin/oyster`; `MINERHUB_SKIP_OYSTER=1` installs the dashboard without wallet creation support. Reference: [Oyster RPC](https://github.com/pearl-research-labs/pearl/blob/v1.5.8/wallet/docs/user/json-rpc.md).
+```bash
+sudo env SERVER='https://miner.example.com' FARM_KEY='YOUR_FARM_KEY' bash os/build-image.sh
+```
 
-### Threshold auto-transfer (1.2.0)
+Flash the `.img.xz` from `os/out/` to a USB drive. Edit `minerhub.txt` on the `MINERHUB` partition to check the server, Farm Key, rig name and login password. Boot the rig and assign a flight sheet in the dashboard.
 
-Under **PRL Wallet → Auto transfer**, set the threshold, destination and fast/standard/economy speed, enable the rule and save. The confirmation shows the complete address, threshold, exact amount per transfer, current rate and approved ceiling. An existing wallet Passkey must approve activation and every destination/threshold/speed change. This is standing authorization: the background worker checks confirmed spendable balance each minute, even with the browser closed or logged out. Turning it off needs only an authenticated session; already-submitted transactions cannot be cancelled.
+The image includes the NVIDIA driver, SRBMiner-MULTI and agent. See the [MinerHubX OS guide](os/README_EN.md) for build options, boot settings and USB configuration.
 
-Each transfer sends exactly the threshold, never the entire balance. A 10 PRL threshold sends 10 PRL when the balance also covers a separate 1 KB fee reserve at the chosen speed. The actual fee is charged additionally by Oyster based on the final transaction size; many small inputs may exceed 1 KB. Dynamic rates cannot exceed three times the rate approved when saving the rule. Stale/missing quotes, higher rates, disconnection or incomplete sync defer sending. The previous automatic transfer must have at least one confirmation before another is considered. Any uncertain manual or automatic send blocks further automation and is never automatically resent; the journal survives restarts and the worker reconciles uniquely matching history without an open browser.
+### Start mining
 
-Rules and runtime state are encrypted in the wallet database. Wallet-authority recovery or revoking the approving wallet device disables automation until approved again. Auto sends are labelled separately in the outgoing journal. Use a destination on the same PRL network and check exchange deposit minimums; Memo/Tag destinations are unsupported. New installations and upgrades leave automation disabled until explicitly configured and authorized.
+1. Under **Flight sheets**, choose a miner and enter the algorithm, pool and wallet. `%RIG%` expands to the rig name.
+2. Optionally create an overclock profile. A single number applies to all GPUs; space/comma-separated values apply per GPU.
+3. Assign the flight sheet and profile under the rig's **Details → Config**, review the command preview and start mining.
+4. Check hashrate, shares and logs before adjusting settings for stability.
 
-### Farm trends
+The installer downloads SRBMiner by default; the agent downloads WildRig when selected. For LDMiner, first place a compatible Linux executable at `/opt/minerhub-server/static/dl/ldminer` on the dashboard server. Algorithms, hardware requirements and developer fees depend on the respective miner projects.
 
-The top of the **Rigs** page shows farm-wide hashrate and total GPU power charts for 6 hours, 24 hours, 3 days, or 7 days. Hover over a data point to see its time and value. Hashrate is grouped by algorithm; power includes all rigs.
+## Temporary PRL wallet
 
-Charts use existing history, so no agent upgrade is needed. Power is the sum of GPU readings, excluding the motherboard, CPU, and PSU losses. Periods without reports appear as gaps.
+> **Use this wallet for temporary PRL storage only. Transfer funds out promptly; long-term storage is not recommended.** This is a hot wallet whose encrypted wallet material is held by the dashboard server. Passkeys authorize operations; they do not remove server custody.
 
-### Flight sheets
+### Create a wallet and authorize devices
 
-| Field | Meaning |
+1. Configure HTTPS and register a login Passkey under **Settings → Passkey**.
+2. Open **PRL Wallet**, choose mainnet/testnet and create or import a wallet with Passkey verification.
+3. The first Passkey approving creation/import receives wallet authority. **New login Passkeys do not automatically gain wallet authority**; an existing wallet Passkey must approve additional devices.
+4. View and back up the mnemonic offline. Wait for sync before sending.
+
+New wallets generate 24 English BIP39 words. Imports accept valid 12/15/18/21/24-word English phrases for Oyster's default account, without an additional BIP39 passphrase. The UI cannot switch an existing wallet's network or overwrite it.
+
+Mnemonic view/export, manual transfers and wallet-authority changes each require a fresh wallet Passkey assertion. Mnemonic views hide after 30 seconds, modal close, page navigation or browser-tab hiding. Exported files are **plaintext backups** and must be kept securely.
+
+### Sync and receiving
+
+Oyster uses SPV mode, so no separate full node is required, but it needs connectivity to the PRL network. The sync panel shows peer count, network height and three stages: block headers, transaction filter data and wallet transaction scanning. The progress bar shows the current stage. Missing peers or an unknown target produce a waiting state, not a fabricated percentage. Balances may be incomplete before sync finishes.
+
+Receiving provides the complete address and a locally generated QR code. Check the network. Imported wallets scan from the beginning, so initial synchronization can take longer.
+
+### Fees and manual sending
+
+| Tier | Estimated target |
 |---|---|
-| Algorithm | `quantus` or `pearlhash` (or any other SRBMiner algorithm) |
-| Pool | `host:port` |
-| Wallet | Your address; `address.%RIG%` works, and `%RIG%` becomes the rig name |
-| Worker | Defaults to `%RIG%`; leave it empty if the pool wants the worker appended to the wallet |
-| TLS | Tick for SSL pool ports |
-| Extra arguments | Appended to the miner command line as-is, e.g. `--gpu-intensity 30` |
+| Fast | About 1 block |
+| Standard | About 10 blocks |
+| Economy | About 25 blocks |
 
-### Overclocking
+Estimates use the desktop wallet's Blockbook source over HTTPS and are cached for 60 seconds. Queries send only the block target, never wallet addresses, amounts or recovery words. Advanced options allow a custom rate.
 
-- **One number** applies to every GPU in the rig.
-- **Several numbers** (separated by spaces or commas) set each GPU in PCI slot order, e.g. `1680 1560 1560 1560` for a 3060 followed by 3060 Tis. If there are fewer values than GPUs, the last value is repeated.
-- Empty = leave that setting alone.
-- On Linux, **locked clocks + power limit** are more reliable than offsets. Keep "reset to defaults before starting the miner" ticked so old settings don't linger.
-- Changes are applied automatically: the miner restarts by itself.
+**A fee rate is the price per KB of transaction data, not the total transaction fee.** Oyster calculates the actual fee from transaction size and deducts it in addition to the amount sent. Block targets do not guarantee arrival times. The confirmation binds the complete destination, exact amount and rate before Passkey approval.
 
-Starting points (RTX 30 series on Pearl; tune for stability on your own rigs):
+Uncertain results are never automatically resent. Check **On-chain transactions** and the **Outgoing journal** before attempting another payment.
 
-| GPU | Core lock | Memory lock | Power limit |
-|---|---|---|---|
-| RTX 3060 | 1680 | 5001 | not set |
-| RTX 3060 Ti | 1560 | 5001 | not set |
-| RTX 3070 | 1560 | 5001 | not set |
+### Recover wallet authority
 
-### Scheduler
+If devices are lost or the domain changes, sign in with the admin password and register a new login Passkey. Recover wallet authority using **this wallet's offline mnemonic plus the new Passkey**. Old wallet devices are revoked, the wallet and funds remain, and auto-transfer is disabled.
 
-- Click **"Template: daytime mining (power on + off)"** to create a daily power-on and power-off pair. This suits time-of-use electricity tariffs and solar power.
-- Actions: power on, power off, start mining, stop mining, restart miner, reboot. Target all rigs or a single rig, on any weekdays.
-- **How scheduled power-on works:** a powered-off rig can't run the agent, so there are two layers. ① Before shutting down, the agent writes the next power-on time into the motherboard RTC alarm, which works even without network. ② At that time, the dashboard asks another online rig on the same LAN to send a Wake-on-LAN packet as a fallback. RTC wake and WOL must be enabled in the BIOS.
-- The time zone is set under Settings; schedules run in that time zone.
+A wallet-authorized Passkey cannot be removed directly from login settings. Revoke its wallet authority first; at least one wallet device must remain.
 
-### Watchdog and protection (Settings page)
+## Automatic transfers
 
-| Setting | Effect |
+Under **PRL Wallet → Auto transfer**, set the toggle, threshold, destination and speed, then save and verify with a wallet Passkey. This feature is off by default.
+
+- **Fixed amount:** each transfer sends exactly the threshold, not the entire balance.
+- **Background operation:** confirmed spendable balance is checked each minute, even when the browser is closed or the user is logged out.
+- **Separate fee reserve:** the balance must also cover a 1 KB fee reserve at the selected speed. The actual transaction may exceed 1 KB; Oyster calculates the final fee.
+- **Wait for confirmation:** the previous automatic transfer needs at least one confirmation before another is considered.
+- **Approved changes:** enabling or changing the address, threshold or speed requires a new Passkey approval. Disabling needs no fresh Passkey and stops future transfers; already-submitted transactions cannot be cancelled.
+
+For a `10 PRL` threshold, a balance of exactly `10 PRL` waits for additional fee funds. Once the threshold and fee reserve are covered, the worker sends `10 PRL`. If the remaining balance still qualifies, it can send another batch after the previous transaction confirms and a later check runs.
+
+Saving a rule displays and fixes a rate ceiling of **three times the chosen tier's current quote**. Higher rates, invalid quotes, disconnection or incomplete sync defer sending. An uncertain manual or automatic transaction pauses automation. The worker only reconciles uniquely matching history; it never resends an uncertain operation. Rules and journal state are encrypted and persist across restarts.
+
+Recovering wallet authority or revoking the device that approved the rule disables automation until approved again. The wallet page displays the saved rule and execution status; the journal labels manual and automatic sends separately.
+
+The destination must be another wallet on the same PRL network. Check exchange deposit networks and minimums. **Memo/Tag destinations are unsupported; do not use addresses that require a deposit memo.**
+
+## Daily management
+
+- **Theme and mobile UI:** switch light/dark themes from the login page or header. The browser remembers your selection; phone users can expand GPU details.
+- **Overclocking:** core/memory locks and offsets, power limits and fan settings depend on the miner, GPU and driver. Do not copy settings blindly between GPU models.
+- **Scheduling:** mining start/stop, miner restart, reboot, shutdown and wake tasks use the dashboard time zone. RTC needs motherboard support; WOL needs compatible NIC/BIOS/network settings. An online agent on the same LAN can relay a remote WOL request.
+- **Watchdog:** configure temperature, recovery, zero-hashrate and repeated restart policies in Settings. Agents continue managing miners with their existing configuration while the dashboard is unavailable.
+- **Telegram:** configure the bot token and Chat ID, test delivery and select event types. Bot commands include `/status`, `/rig`, `/report`, `/mine`, `/stop`, `/restart`, `/reboot`, `/shutdown`, `/wake`, `/mute` and `/unmute`.
+- **Sign-in:** passwords or Passkeys are supported. Three failed password attempts from one source within ten minutes trigger CAPTCHA; per-source and global limits also apply. Remembered sessions can last 30 days; password changes revoke existing sessions.
+
+## Updates and maintenance
+
+### Update the dashboard
+
+From the **root of your existing MinerHubX checkout**:
+
+```bash
+git pull
+sudo bash server/install-server.sh
+```
+
+The installer updates code and dependencies and restarts the service while retaining data, passwords and the existing port. Existing systemd drop-ins are preserved; a separate drop-in grants writes only to the wallet storage directories. Custom wallet paths need corresponding permissions and `ReadWritePaths` entries.
+
+Pulling code or refreshing the browser alone does not update the installed files under `/opt/minerhub-server`. Existing auto-transfer rules remain active; you can disable them before maintenance.
+
+### Update agents and SRBMiner
+
+After updating the dashboard, rerun the connection command from Settings on each rig. The existing SRBMiner binary is kept by default. To force its update, pass the environment variable to the script after `sudo`:
+
+```bash
+curl -fsSL https://miner.example.com/dl/install-agent.sh | sudo env SRB_UPDATE=1 bash -s -- https://miner.example.com 'YOUR_FARM_KEY' rig-01
+```
+
+MinerHubX OS provides `mh update` for the agent and `mh update-srb` for SRBMiner.
+
+### Logs and administrative commands
+
+```bash
+# Dashboard server
+sudo systemctl status minerhub-server
+sudo journalctl -u minerhub-server -n 100 --no-pager
+
+# Rig
+sudo journalctl -u minerhub-agent -n 100 --no-pager
+sudo tail -n 100 /var/log/minerhub/miner.log
+
+# Print the dashboard URL and Farm Key; do not publish the output
+sudo env MINERHUB_DATA=/opt/minerhub-server/data /opt/minerhub-server/venv/bin/python /opt/minerhub-server/server.py info
+```
+
+To reset a forgotten admin password on the dashboard server, replace the placeholder with your own 12–128-character password:
+
+```bash
+sudo env MINERHUB_DATA=/opt/minerhub-server/data /opt/minerhub-server/venv/bin/python /opt/minerhub-server/server.py passwd 'YOUR_NEW_PASSWORD'
+```
+
+`server.py entrance NEW_SUFFIX` changes the secret URL suffix. `server.py passkeys-reset` resets login Passkeys and revokes login sessions. Use the same virtual-environment Python and `MINERHUB_DATA` shown above. **Resetting login credentials does not recover/revoke wallet authority or replace disabling auto-transfer.**
+
+## Data and backups
+
+Default install paths:
+
+| Path | Contents |
 |---|---|
-| Over-temp stop °C / resume °C | Mining pauses when any GPU exceeds the stop temperature and resumes once it cools to the resume temperature |
-| Restart miner after N minutes of zero hashrate | Recovers from a hung miner |
-| Reboot after N miner restarts within 1 hour | Escalates to a system reboot (at most 3 per day) |
-| Lost GPU detection | Alerts when a GPU has had no hashrate for 5 minutes (can be pushed to Telegram) |
+| `/opt/minerhub-server/` | Dashboard code, static files and Python environment |
+| `/opt/minerhub-server/data/` | Dashboard SQLite data, including rigs, settings and authentication state |
+| `/opt/minerhub-server/wallet-data/` | Encrypted wallet database, authority/rules, journal, Oyster data and logs |
+| `/opt/minerhub-server/wallet-secrets/wallet.key` | Separate wallet encryption key, mode `0600` |
+| `/opt/minerhub-server/bin/oyster` | Official wallet binary downloaded by the installer |
+| `/opt/minerhub/agent.json` | Rig configuration, including server URL and Farm Key |
+| `/var/log/minerhub/miner.log` | Miner log |
 
-### Telegram notifications and bot
+Deployments already using `/opt/minerhub-server/wallet.key` keep that file in place. A configured `MINERHUB_WALLET_KEY_FILE` takes precedence.
 
-1. In Telegram, message **@BotFather**, send `/newbot` and copy the bot token.
-2. Open your bot and press **Start** (or add it to a group and send `/start` there).
-3. In **Settings → Telegram**, paste the bot token, click **Get Chat ID**, save, then click **Send test**.
-4. Tick the notification types you want. To control rigs from Telegram, enable **Allow bot commands**.
+Mnemonics, wallet passwords, authority lists and rules use AES-256-GCM encryption, with a master key separate from the dashboard database. Oyster uses local-only TLS RPC on port `54427` by default; do not expose it publicly. The server and encryption key remain part of the hot wallet's trust boundary.
 
-| Command | Action |
-|---|---|
-| `/status` | Farm overview |
-| `/rig NAME` | One rig in detail |
-| `/report` | Send the daily report now |
-| `/mine` `/stop` `/restart` | Start mining / stop mining / restart miner |
-| `/reboot` `/shutdown` | Reboot / shut down (asks for confirmation) |
-| `/wake NAME or all` | Wake-on-LAN |
-| `/mute HOURS` `/unmute` | Silence alerts / resume alerts |
+Two backup methods:
 
-The bot only answers the chat ID you configured. If your server cannot reach Telegram, put a reverse-proxy address in **API URL**.
+1. **Offline mnemonic:** export with a wallet Passkey and keep it offline. It can recover funds in a compatible official wallet.
+2. **Complete instance:** disable auto-transfer and stop `minerhub-server`, then consistently copy `data/`, `wallet-data/` and the actual `wallet.key` in use. Restart afterward. Copying one SQLite file while the service runs is not a complete backup.
 
-### MinerHubX OS commands (SSH user `miner`)
+An admin password or Passkey cannot decrypt an existing wallet database after its master key is lost. Review auto-transfer rules before restoring a complete instance. Never put wallet directories, master keys or mnemonics in Git, public downloads or public backups.
 
-| Command | Action |
-|---|---|
-| `mh status` | Rig name, IP, dashboard, agent/miner status, per-GPU temperature and power |
-| `mh log` | Follow the miner log |
-| `mh agent` | Agent log |
-| `mh config` | Edit the USB config and apply it immediately |
-| `mh update` | Download the latest agent from the dashboard and restart it |
-| `mh update-srb [URL]` | Upgrade SRBMiner |
-
-## Security
-
-**1.0.4 Passkeys:** Configure a fixed HTTPS domain and save it as the dashboard public URL under Settings. Under **Settings → Passkey**, enter the current password, name the device, and add a passkey using the device's fingerprint, face, or PIN verification. Next time, choose **Sign in with Passkey**; the 30-day remember option still applies. You can bind multiple devices and see last-used times. Removing a credential requires the current password and revokes other devices' sessions. Passkey sign-in does not require an image CAPTCHA; password sign-in retains its existing CAPTCHA and rate limits.
-
-Upgrade by rerunning `sudo bash server/install-server.sh` (append your existing port if customized). The installer configures a virtual environment and installs `server/requirements.txt`. For manual deployment with Python 3.10+, run `python3 -m venv .venv`, `.venv/bin/python -m pip install -r server/requirements.txt`, then `.venv/bin/python server/server.py`.
-
-Passkeys are domain-bound and unavailable over ordinary HTTP or IP addresses; development on `http://localhost` is supported. Changing domains requires registering again. If a device is lost, sign in with the admin password and remove its credential. To remove every passkey and revoke every session, run `sudo MINERHUB_DATA=/opt/minerhub-server/data /opt/minerhub-server/venv/bin/python /opt/minerhub-server/server.py passkeys-reset` on the server. Changing the password alone preserves registered passkeys. References: [WebAuthn](https://www.w3.org/TR/webauthn-3/) and [Duo Labs py_webauthn](https://duo-labs.github.io/py_webauthn/).
-
-In 1.0.3, three failed logins from one IP within ten minutes require a single-use image CAPTCHA; eight failures block further attempts until that window clears. Across all IPs, 20 failed/pending logins per minute trigger CAPTCHA and 50 trigger throttling. Challenges expire after three minutes and are bound to the source IP. Rate-limit records persist in SQLite across restarts.
-
-"Keep signed in for 30 days" is checked by default. Without it, sessions last at most 24 hours and expire after 30 minutes without requests. Logout revokes the current session; password changes revoke all sessions. Upgrading to 1.0.3 requires signing in again. Password changes require the current password and a new password of 12–128 characters; existing passwords are preserved on upgrade.
-
-Dashboard writes require same-origin JSON requests with `X-MinerHubX-Request: 1`; logout uses POST. Reverse proxies must overwrite client-IP headers and set `X-Forwarded-Proto`. Public deployments still require HTTPS.
-
-- **The Farm Key is equivalent to root on your rigs** (it can send commands). Keep it private. If it leaks, regenerate it under Settings and reconfigure the rigs.
-- Keep the **security suffix** enabled and change the initial admin password.
-- On a public server, use an HTTPS reverse proxy and don't expose port 8800.
-- Change the default MinerHubX OS password (`PASSWORD=` in `minerhub.txt`).
-- Never post your Telegram bot token publicly.
+Dashboard environment variables include `MINERHUB_HOST`, `MINERHUB_PORT`, `MINERHUB_DATA` and `MINERHUB_PUBLIC_URL`. Wallet overrides are `MINERHUB_WALLET_DIR`, `MINERHUB_WALLET_KEY_FILE`, `MINERHUB_OYSTER` and `MINERHUB_WALLET_PORT`. Restart the service after changing its environment.
 
 ## Troubleshooting
 
-**Rig doesn't come online / shows offline**
-1. Look for a rig with a **new name** under Rigs. Swapping the motherboard or NIC changes the name (see above).
-2. Connect a monitor. After boot the console shows the rig name, IP and dashboard address. If it stops in the BIOS, check the boot order and the multi-GPU BIOS settings.
-3. Over SSH, run `mh status`, `mh agent` or `journalctl -u minerhub-agent -n 50`.
-
-**Missing GPUs / GPUs dropping out**
-Run `nvidia-smi` and count the GPUs. Missing GPUs are usually a riser, cable or power issue. Boot with fewer cards, then add them back one at a time to find the faulty one.
-
-**Per-GPU hashrate shows "—"**
-In **Details → Miner log**, expand "SRBMiner API raw JSON" to check that the miner API is responding.
-
-**Logs**
-
-```bash
-journalctl -u minerhub-agent -f          # agent on the rig
-tail -f /var/log/minerhub/miner.log      # miner
-journalctl -u minerhub-server -f         # dashboard
-```
+| Symptom | Check |
+|---|---|
+| Dashboard returns 404 | Use the complete secret URL from installation; `server.py info` prints it |
+| Rig does not connect | Use the URL without its secret suffix, check the Farm Key and connectivity, and inspect agent logs |
+| Passkey registration fails | Use the correct fixed HTTPS domain matching the public URL; ordinary HTTP/IP access is unsupported |
+| Wallet storage is not writable | Rerun the dashboard installer; check service-user permissions and systemd allowances for custom paths. Do not delete wallet data |
+| Sync remains at zero/waiting | Check peers and stages. Zero peers means no network connection yet; inspect DNS, outbound P2P and wallet logs |
+| Balance is lower than expected | Check sync, unconfirmed/immature income, the network and the selected wallet |
+| Auto-transfer has not run | Inspect balance, fee reserve, quote freshness/ceiling, previous confirmation count and unresolved transfers |
+| Transfer times out or is uncertain | Check the journal first. Uncertain transfers are never automatically resent; a timeout does not prove failure |
+| Missing GPU/hashrate data | Check `nvidia-smi`, miner logs and the miner API in rig details; distinguish hardware problems from telemetry issues |
 
 ## Repository layout
 
-```
+```text
 MinerHubX/
-├── server/                   Dashboard (copy to the dashboard server)
-│   ├── server.py             Backend: API, scheduler, watchdog policy, Telegram
-│   ├── install-server.sh     One-step install (/opt/minerhub-server + systemd)
+├── server/
+│   ├── server.py              Dashboard API, sign-in, tasks and notifications
+│   ├── wallet_service.py      Wallet, authority rules and automatic transfers
+│   ├── install-server.sh      Dashboard install/update
+│   ├── install-wallet.py      Oyster download and verification
+│   ├── requirements.txt       Dashboard dependencies
 │   └── static/
-│       ├── index.html        Web UI (single file, mobile friendly)
-│       └── dl/               Files rigs download from the dashboard
-│           ├── agent.py          Rig agent
-│           └── install-agent.sh  Rig install script
-├── os/                       MinerHubX OS image builder
-│   ├── build-image.sh        Build script (outputs os/out/*.img.xz)
-│   ├── config-partition/     Template for the USB MINERHUB config partition
-│   └── rootfs/               Files baked into the OS (boot config, systemd units, mh tool)
-└── docs/images/              Screenshots
+│       ├── index.html         Main UI and themes
+│       ├── wallet.js          Wallet UI
+│       └── dl/                Agent and rig installer
+├── os/                        MinerHubX OS builder and configuration
+├── tests/                     Offline checks
+└── docs/images/               Reference screenshots
 ```
 
-## License & disclaimer
+## License and credits
 
-Released under the [MIT License](LICENSE).
+MinerHubX is based on [MinerHub](https://github.com/lingdujieshuo/MinerHub) by LINGDU (零度解说), retains the original copyright notice and is released under the [MIT License](LICENSE).
 
-- MinerHubX **does not include any mining software**. SRBMiner-MULTI is published separately by its author, downloaded from its official GitHub at install time, and charges its own developer fee.
-- Mining involves electricity costs, hardware wear and price risk, and overclocking can make systems unstable. Make sure mining is legal where you live. Use at your own risk.
-
----
-
-<div align="center">
-
-If MinerHubX helps you, please give it a ⭐ Star and follow the original author:
-
-📝 Blog: **[freedidi.com](https://www.freedidi.com)** · 📺 YouTube: **[零度解说 @lingdujieshuo](https://www.youtube.com/@lingdujieshuo)**
-
-</div>
+Oyster and mining programs are maintained by their own projects and retain their respective licenses and terms; they are not covered by this project's MIT grant. Mining, overclocking and hot-wallet use involve hardware, operating costs and financial risk. Evaluate your setup and protect your keys.
