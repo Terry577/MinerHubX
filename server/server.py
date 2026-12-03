@@ -11,10 +11,10 @@ MinerHubX Server —— 自建矿场监控面板（HiveOS 替代）
        python3 server.py entrance 后缀    设置安全入口（面板地址变成 http://IP:端口/后缀/），entrance off 关闭
 环境变量: MINERHUB_PORT / MINERHUB_HOST / MINERHUB_DATA / MINERHUB_PUBLIC_URL
 """
-import hashlib, hmac, html, json, os, re, secrets, sqlite3, sys, threading, time, traceback
+import base64, hashlib, hmac, html, ipaddress, json, os, re, secrets, sqlite3, struct, sys, threading, time, traceback, zlib
 import urllib.error, urllib.parse, urllib.request, mimetypes
 from datetime import datetime, timedelta
-from http.cookies import SimpleCookie
+from http.cookies import SimpleCookie, CookieError
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 try:
@@ -22,7 +22,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("MINERHUB_DATA", os.path.join(BASE, "data"))
 STATIC_DIR = os.path.join(BASE, "static")
@@ -33,6 +33,10 @@ CMD_EXPIRE_SEC = 180      # 命令多久没被执行就作废（防止开机后�
 HIST_EVERY = 60           # 历史曲线采样间隔（秒）
 HIST_KEEP_DAYS = 7
 EVENT_KEEP_DAYS = 30
+SESSION_MAX_AGE = 86400
+SESSION_IDLE_SEC = 1800
+SESSION_REMEMBER_AGE = 30 * 86400
+CAPTCHA_TTL = 180
 
 os.makedirs(DATA_DIR, exist_ok=True)
 DB = sqlite3.connect(os.path.join(DATA_DIR, "minerhub.db"), check_same_thread=False, isolation_level=None)
@@ -66,6 +70,10 @@ CREATE INDEX IF NOT EXISTS ix_hist ON history(rig_id, ts);
 CREATE INDEX IF NOT EXISTS ix_hist_ts ON history(ts);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, rig_id TEXT, ts INTEGER, level TEXT, msg TEXT);
 CREATE INDEX IF NOT EXISTS ix_ev ON events(ts);
+CREATE TABLE IF NOT EXISTS auth_sessions(token_hash TEXT PRIMARY KEY, created INTEGER, last_seen INTEGER, expires INTEGER, remember INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS auth_attempts(id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT, kind TEXT, ts INTEGER, success INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_auth_attempts ON auth_attempts(kind,ip,ts);
+CREATE TABLE IF NOT EXISTS auth_challenges(id TEXT PRIMARY KEY, ip TEXT, answer TEXT, expires INTEGER);
 """
 
 DEFAULTS = {
@@ -685,6 +693,9 @@ def monitor_loop():
                 x("DELETE FROM history WHERE ts<?", (now - HIST_KEEP_DAYS * 86400,))
                 x("DELETE FROM events WHERE ts<?", (now - EVENT_KEEP_DAYS * 86400,))
                 x("DELETE FROM commands WHERE created<?", (now - 7 * 86400,))
+                x("DELETE FROM auth_attempts WHERE ts<=?", (now - 600,))
+                x("DELETE FROM auth_challenges WHERE expires<=?", (now,))
+                x("DELETE FROM auth_sessions WHERE expires<=? OR (remember=0 AND last_seen<=?)", (now, now-SESSION_IDLE_SEC))
         except Exception:
             traceback.print_exc()
         time.sleep(15)
@@ -856,20 +867,101 @@ def tg_bot_loop():
                 traceback.print_exc()
 
 # ---------------------------------------------------------------- panel API
-def make_session():
-    ts = str(int(time.time()))
-    sig = hmac.new(sget("secret").encode(), ("admin|" + ts).encode(), hashlib.sha256).hexdigest()
-    return ts + "." + sig
+def session_hash(token):
+    return hmac.new(sget("secret").encode(), token.encode(), hashlib.sha256).hexdigest()
+
+def make_session(remember=True):
+    token, now = secrets.token_urlsafe(32), int(time.time())
+    with LOCK:
+        x("DELETE FROM auth_sessions WHERE expires<=? OR (remember=0 AND last_seen<=?)", (now, now - SESSION_IDLE_SEC))
+        x("DELETE FROM auth_sessions WHERE token_hash IN (SELECT token_hash FROM auth_sessions ORDER BY created DESC LIMIT -1 OFFSET 19)")
+        age = SESSION_REMEMBER_AGE if remember else SESSION_MAX_AGE
+        x("INSERT INTO auth_sessions VALUES(?,?,?,?,?)", (session_hash(token), now, now, now + age, int(remember)))
+    return token
 
 def check_session(tok):
-    try:
-        ts, sig = tok.split(".", 1)
-        if time.time() - int(ts) > 30 * 86400:
-            return False
-    except Exception:
+    if not isinstance(tok, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", tok):
         return False
-    good = hmac.new(sget("secret").encode(), ("admin|" + ts).encode(), hashlib.sha256).hexdigest()
-    return hmac.compare_digest(sig, good)
+    now = int(time.time())
+    with LOCK:
+        key = session_hash(tok)
+        row = q("SELECT * FROM auth_sessions WHERE token_hash=?", (key,), True)
+        if not row:
+            return False
+        if not (row["created"] <= row["last_seen"] <= now < row["expires"] and (row["remember"] or now - row["last_seen"] < SESSION_IDLE_SEC)):
+            x("DELETE FROM auth_sessions WHERE token_hash=?", (key,))
+            return False
+        x("UPDATE auth_sessions SET last_seen=? WHERE token_hash=?", (now, key))
+    return True
+
+def reserve_auth_attempt(ip, kind):
+    """Reserve before checking credentials, so concurrent requests cannot race limits."""
+    now = int(time.time())
+    ip_limit, ip_window, global_limit = (8, 600, 50) if kind == "login" else (30, 60, 300)
+    with LOCK:
+        x("DELETE FROM auth_attempts WHERE ts<=?", (now - 600,))
+        for query, args, limit, window in (
+            ("SELECT ts FROM auth_attempts WHERE kind=? AND ip=? AND success=0 AND ts>? ORDER BY ts", (kind, ip, now-ip_window), ip_limit, ip_window),
+            ("SELECT ts FROM auth_attempts WHERE kind=? AND success=0 AND ts>? ORDER BY ts", (kind, now-60), global_limit, 60),
+        ):
+            attempts = q(query, args)
+            if len(attempts) >= limit:
+                return None, max(1, attempts[len(attempts)-limit]["ts"] + window - now + 1)
+        return x("INSERT INTO auth_attempts(ip,kind,ts) VALUES(?,?,?)", (ip, kind, now)), 0
+
+def captcha_required(ip):
+    now = int(time.time())
+    own = q("SELECT COUNT(*) n FROM auth_attempts WHERE kind='login' AND ip=? AND success=0 AND ts>?", (ip, now-600), True)["n"]
+    total = q("SELECT COUNT(*) n FROM auth_attempts WHERE kind='login' AND success=0 AND ts>?", (now-60,), True)["n"]
+    return own >= 3 or total >= 20
+
+def captcha_image(code):
+    """Small PNG renderer using only the standard library; answers are never sent as text."""
+    glyphs = (
+        "01110/11011/11011/11011/11011/11011/01110", "00100/01100/00100/00100/00100/00100/01110",
+        "01110/11011/00011/00110/01100/11000/11111", "11110/00011/00011/01110/00011/00011/11110",
+        "00011/00111/01111/11011/11111/00011/00011", "11111/11000/11000/11110/00011/00011/11110",
+        "01110/11000/11000/11110/11011/11011/01110", "11111/00011/00110/00110/01100/01100/01100",
+        "01110/11011/11011/01110/11011/11011/01110", "01110/11011/11011/01111/00011/00011/01110",
+    )
+    width, height = 180, 54
+    pixels = [bytearray([242, 246, 250] * width) for _ in range(height)]
+    def pixel(px, py, color):
+        if 0 <= px < width and 0 <= py < height:
+            pixels[py][px*3:px*3+3] = bytes(color)
+    for i, digit in enumerate(code):
+        ox, oy = 10 + i * 33 + secrets.randbelow(4), 9 + secrets.randbelow(7)
+        color = (25 + secrets.randbelow(45), 45 + secrets.randbelow(40), 65 + secrets.randbelow(40))
+        for gy, line in enumerate(glyphs[int(digit)].split("/")):
+            for gx, bit in enumerate(line):
+                if bit == "1":
+                    for dy in range(4):
+                        for dx in range(4):
+                            pixel(ox + gx*4 + dx + gy//3, oy + gy*4 + dy, color)
+    for _ in range(120):
+        pixel(secrets.randbelow(width), secrets.randbelow(height), (150, 170, 190))
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+    raw = b"".join(b"\x00" + row for row in pixels)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+def login_challenge(ip):
+    now = int(time.time())
+    cid, code = secrets.token_urlsafe(24), "".join(secrets.choice("0123456789") for _ in range(5))
+    with LOCK:
+        x("DELETE FROM auth_challenges WHERE expires<=?", (now,))
+        x("INSERT INTO auth_challenges VALUES(?,?,?,?)", (cid, ip, session_hash(cid + "|" + code), now + CAPTCHA_TTL))
+    return {"ok": True, "required": True, "id": cid, "image": "data:image/png;base64," + base64.b64encode(captcha_image(code)).decode(), "expires_in": CAPTCHA_TTL}
+
+def consume_challenge(ip, cid, answer):
+    if not isinstance(cid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32}", cid):
+        return False
+    with LOCK:
+        row = q("SELECT * FROM auth_challenges WHERE id=?", (cid,), True)
+        x("DELETE FROM auth_challenges WHERE id=?", (cid,))
+    return bool(row and row["ip"] == ip and row["expires"] > time.time()
+                and isinstance(answer, str) and re.fullmatch(r"\d{5}", answer)
+                and hmac.compare_digest(row["answer"], session_hash(cid + "|" + answer)))
 
 def downsample(rows, n=360):
     if len(rows) <= n:
@@ -1045,6 +1137,29 @@ def handle_api(method, path, body, qs):
     if path == "/api/events":
         return {"ok": True, "events": q("SELECT e.*, r.name AS rig_name FROM events e LEFT JOIN rigs r ON r.id=e.rig_id ORDER BY e.id DESC LIMIT 300")}
     if path == "/api/settings" and method == "POST":
+        if body.get("new_password"):
+            pw = body["new_password"]
+            if not isinstance(pw, str) or not 12 <= len(pw) <= 128:
+                return {"ok": False, "error": "新密码需为 12～128 位"}
+            current = body.get("current_password")
+            if not isinstance(current, str) or len(current) > 128:
+                return {"ok": False, "error": "当前密码不正确"}
+            hashed = hash_pw(pw)
+            with LOCK:
+                DB.execute("BEGIN IMMEDIATE")
+                try:
+                    if not check_pw(current, sget("admin_pass")):
+                        DB.rollback()
+                        return {"ok": False, "error": "当前密码不正确"}
+                    sset("admin_pass", hashed)
+                    sset("secret", secrets.token_hex(32))
+                    x("DELETE FROM auth_sessions")
+                    x("DELETE FROM auth_challenges")
+                    DB.commit()
+                except Exception:
+                    DB.rollback()
+                    raise
+            return {"ok": True, "relogin": True}
         for k in SET_KEYS:
             if k in body:
                 v = body[k]
@@ -1064,12 +1179,6 @@ def handle_api(method, path, body, qs):
                 if k in ("tg_token", "tg_chat", "tg_api") and isinstance(v, str):
                     v = v.strip()
                 sset(k, "1" if v is True else "0" if v is False else v)
-        if body.get("new_password"):
-            if len(body["new_password"]) < 6:
-                return {"ok": False, "error": "密码至少 6 位"}
-            sset("admin_pass", hash_pw(body["new_password"]))
-            sset("secret", secrets.token_hex(32))   # 让旧会话失效
-            return {"ok": True, "relogin": True}
         return {"ok": True}
     if path == "/api/settings/rotate_key" and method == "POST":
         sset("farm_key", secrets.token_urlsafe(24))
@@ -1097,15 +1206,16 @@ def handle_api(method, path, body, qs):
         return {"ok": True, "msg": "已取消静音"}
     return {"ok": False, "error": "not found"}
 
-FAILS = {}
-GFAILS = []      # 全局失败记录：10 分钟内全站失败 50 次则暂停登录（防多 IP 轮换爆破）
-
 def entrance():
     return re.sub(r"[^A-Za-z0-9_-]", "", sget("entrance") or "")
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "MinerHubX/" + VERSION
     protocol_version = "HTTP/1.1"
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(20)
 
     def log_message(self, *a):
         pass
@@ -1115,6 +1225,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "same-origin")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
         for k, v in (headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -1125,21 +1239,28 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8", headers)
 
     def _body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > 4_000_000:
-            raise ValueError("body too large")
+        size = self.headers.get("Content-Length") or "0"
+        if len(self.headers.get_all("Content-Length", [])) > 1 or not re.fullmatch(r"\d{1,10}", size) or self.headers.get("Transfer-Encoding"):
+            raise ValueError("请求长度无效")
+        n = int(size)
+        limit = 4096 if urllib.parse.urlsplit(self.path).path.endswith("/api/login") else 4_000_000
+        if n > limit:
+            raise ValueError("请求内容过大")
         raw = self.rfile.read(n) if n else b""
-        return json.loads(raw.decode("utf-8") or "{}") if raw else {}
+        obj = json.loads(raw.decode("utf-8") or "{}") if raw else {}
+        if not isinstance(obj, dict):
+            raise ValueError("请求应为 JSON 对象")
+        return obj
 
     def _ip(self):
         peer = self.client_address[0]
-        if peer in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):     # 只有本机反向代理（1Panel/Nginx）传来的才可信
-            v = self.headers.get("X-Real-IP")
+        if peer in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            v = self.headers.get("X-Real-IP") or (self.headers.get("X-Forwarded-For") or "").split(",")[-1]
             if v:
-                return v.strip()
-            v = self.headers.get("X-Forwarded-For")
-            if v:
-                return v.split(",")[-1].strip()     # 取最后一段（代理追加的），前面的可被客户端伪造
+                try:
+                    return str(ipaddress.ip_address(v.strip()))
+                except ValueError:
+                    pass
         return peer
 
     def _redirect(self, loc):
@@ -1151,9 +1272,34 @@ class Handler(BaseHTTPRequestHandler):
     def _404(self):
         return self._send(404, b"404 page not found", "text/plain; charset=utf-8")
 
+    def _session_token(self):
+        try:
+            c = SimpleCookie(self.headers.get("Cookie") or "")
+            return c["mh_session"].value if "mh_session" in c else ""
+        except CookieError:
+            return ""
+
     def _authed(self):
-        c = SimpleCookie(self.headers.get("Cookie") or "")
-        return "mh_session" in c and check_session(c["mh_session"].value)
+        return check_session(self._session_token())
+
+    def _cookie(self, token, path, remember=False):
+        proxy_https = self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1") and self.headers.get("X-Forwarded-Proto") == "https"
+        secure = "; Secure" if proxy_https or sget("public_url").startswith("https://") else ""
+        age = (SESSION_REMEMBER_AGE if remember else SESSION_MAX_AGE) if token else 0
+        return "mh_session=%s; Path=%s; HttpOnly; SameSite=Strict; Max-Age=%d%s" % (token, path, age, secure)
+
+    def _same_origin_post(self):
+        if self.headers.get("X-MinerHubX-Request") != "1" or self.headers.get_content_type() != "application/json":
+            return False
+        if self.headers.get("Sec-Fetch-Site") == "cross-site":
+            return False
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host", "")
+        public = urllib.parse.urlsplit(sget("public_url"))
+        allowed = {"http://" + host, "https://" + host}
+        if public.scheme in ("http", "https") and public.netloc:
+            allowed.add(public.scheme + "://" + public.netloc)
+        return not origin or origin in allowed
 
     def do_GET(self):
         self.route("GET")
@@ -1170,6 +1316,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = self._body() if method == "POST" else {}
             if path.startswith("/api/agent/"):
+                if method != "POST":
+                    return self._json({"ok": False, "error": "method not allowed"}, 405)
                 if not hmac.compare_digest(self.headers.get("X-Farm-Key", ""), sget("farm_key")):
                     return self._json({"ok": False, "error": "Farm Key 错误"}, 403)
                 if path == "/api/agent/report":
@@ -1188,25 +1336,52 @@ class Handler(BaseHTTPRequestHandler):
                 if not path.startswith(pre + "/"):
                     return self._404()
                 path, cookie_path = path[len(pre):], pre + "/"
+            if method == "POST" and not self._same_origin_post():
+                return self._json({"ok": False, "error": "请求来源或格式无效，请刷新页面后重试"}, 403)
+            if path == "/api/login/challenge" and method == "GET":
+                ip = self._ip()
+                _, retry = reserve_auth_attempt(ip, "challenge")
+                if retry:
+                    return self._json({"ok": False, "error": "请求过于频繁，请稍后再试", "retry_after": retry}, 429, {"Retry-After": str(retry)})
+                if not captcha_required(ip):
+                    return self._json({"ok": True, "required": False})
+                return self._json(login_challenge(ip))
             if path == "/api/login" and method == "POST":
                 ip = self._ip()
-                fails = [t for t in FAILS.get(ip, []) if time.time() - t < 600]
-                if len(fails) >= 8 or len([t for t in GFAILS if time.time() - t < 600]) >= 50:
-                    return self._json({"ok": False, "error": "失败次数过多，10 分钟后再试"}, 429)
-                if check_pw(str(body.get("password", "")), sget("admin_pass")):
-                    FAILS.pop(ip, None)
-                    secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
-                    return self._json({"ok": True}, headers={
-                        "Set-Cookie": "mh_session=%s; Path=%s; HttpOnly; SameSite=Strict; Max-Age=2592000%s" % (make_session(), cookie_path, secure)})
-                FAILS[ip] = fails + [time.time()]
-                GFAILS.append(time.time())
-                del GFAILS[:-200]
-                if len(FAILS[ip]) == 8:
-                    add_event(None, "warn", "IP %s 连续 8 次密码错误，已锁定 10 分钟" % ip, cat="other")
-                time.sleep(1)
-                return self._json({"ok": False, "error": "密码错误"}, 403)
+                with LOCK:
+                    need_captcha = captcha_required(ip)
+                    attempt, retry = reserve_auth_attempt(ip, "login")
+                if retry:
+                    return self._json({"ok": False, "error": "登录尝试过多，请 %d 秒后再试" % retry, "retry_after": retry}, 429, {"Retry-After": str(retry)})
+                captcha_ok = not need_captcha or consume_challenge(ip, body.get("captcha_id"), body.get("captcha"))
+                password = body.get("password")
+                with LOCK:
+                    # The database transaction also serializes a CLI password reset.
+                    DB.execute("BEGIN IMMEDIATE")
+                    try:
+                        valid = captcha_ok and isinstance(password, str) and 0 < len(password) <= 128 and check_pw(password, sget("admin_pass"))
+                        if valid:
+                            remember = body.get("remember", True) is True
+                            token = make_session(remember)
+                            x("UPDATE auth_attempts SET success=1 WHERE id=?", (attempt,))
+                            x("DELETE FROM auth_attempts WHERE kind='login' AND ip=? AND success=0 AND id<?", (ip, attempt))
+                            x("DELETE FROM auth_challenges WHERE ip=?", (ip,))
+                        DB.commit()
+                    except Exception:
+                        DB.rollback()
+                        raise
+                if valid:
+                    add_event(None, "info", "管理员登录成功（IP %s）" % ip, notify=False)
+                    return self._json({"ok": True}, headers={"Set-Cookie": self._cookie(token, cookie_path, remember)})
+                failures = q("SELECT COUNT(*) n FROM auth_attempts WHERE kind='login' AND ip=? AND success=0 AND ts>?", (ip, int(time.time())-600), True)["n"]
+                if failures == 8:
+                    add_event(None, "warn", "IP %s 登录连续失败 8 次，已限速 10 分钟" % ip, cat="other")
+                return self._json({"ok": False, "error": "密码或验证码错误" if need_captcha else "密码错误", "captcha_required": captcha_required(ip)}, 403)
             if path == "/api/logout":
-                return self._json({"ok": True}, headers={"Set-Cookie": "mh_session=; Path=%s; Max-Age=0" % cookie_path})
+                if method != "POST":
+                    return self._json({"ok": False, "error": "method not allowed"}, 405)
+                x("DELETE FROM auth_sessions WHERE token_hash=?", (session_hash(self._session_token()),))
+                return self._json({"ok": True}, headers={"Set-Cookie": self._cookie("", cookie_path)})
             if path.startswith("/api/"):
                 if not self._authed():
                     return self._json({"ok": False, "error": "unauthorized"}, 401)
@@ -1214,10 +1389,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.static(path)
         except BrokenPipeError:
             pass
+        except (ValueError, UnicodeDecodeError):
+            self.close_connection = True
+            self._json({"ok": False, "error": "请求内容无效"}, 400)
         except Exception as e:
             traceback.print_exc()
             try:
-                self._json({"ok": False, "error": str(e)}, 500)
+                self._json({"ok": False, "error": "服务器处理请求失败"}, 500)
             except Exception:
                 pass
 
@@ -1238,8 +1416,22 @@ class Handler(BaseHTTPRequestHandler):
 def cli():
     init_db(quiet=True)
     if len(sys.argv) >= 3 and sys.argv[1] == "passwd":
-        sset("admin_pass", hash_pw(sys.argv[2]))
-        sset("secret", secrets.token_hex(32))
+        if not 12 <= len(sys.argv[2]) <= 128:
+            print("新密码需为 12～128 位")
+            sys.exit(1)
+        hashed = hash_pw(sys.argv[2])
+        with LOCK:
+            DB.execute("BEGIN IMMEDIATE")
+            try:
+                sset("admin_pass", hashed)
+                sset("secret", secrets.token_hex(32))
+                x("DELETE FROM auth_sessions")
+                x("DELETE FROM auth_attempts")
+                x("DELETE FROM auth_challenges")
+                DB.commit()
+            except Exception:
+                DB.rollback()
+                raise
         print("管理员密码已更新")
     elif len(sys.argv) >= 3 and sys.argv[1] == "entrance":
         v = sys.argv[2].strip().strip("/")

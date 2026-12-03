@@ -60,6 +60,12 @@ textarea{font-family:var(--mono);font-size:12.5px}
 header{position:sticky;top:0;z-index:20;background:var(--header);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .header-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
 .login-theme{display:flex;justify-content:center;margin-top:14px}
+.challenge-row{display:flex;gap:8px;align-items:center}
+.challenge-row input{min-width:0;flex:1}
+.challenge-row button{padding:0;flex:none;background:#f2f6fa;overflow:hidden}
+.challenge-row img{display:block;width:150px;height:45px}
+.login-hint{font-size:12px;color:var(--muted);margin:8px 0;min-height:18px}
+.remember-login{display:flex;gap:8px;align-items:center;margin:12px 0;color:var(--muted);font-size:13px}
 .hwrap{max-width:1500px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .logo{display:flex;align-items:center;gap:9px;font-weight:700;font-size:17px;letter-spacing:.3px}
 .logo svg{width:24px;height:24px}
@@ -228,7 +234,13 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
 
 <div id="login"><div class="box">
   <div class="logo"><svg viewBox="0 0 32 32"><path d="M16 2l12 7v14l-12 7-12-7V9z" fill="#f5b301"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="#0a0e13"/></svg>MinerHubX</div>
-  <div class="f"><label>管理员密码</label><input type="password" id="lpw" autofocus></div>
+  <div class="f"><label for="lpw">管理员密码</label><input type="password" id="lpw" autocomplete="current-password" maxlength="128" autofocus></div>
+  <div class="f" id="loginCaptcha" hidden><label for="lcode">验证码</label><div class="challenge-row">
+    <input id="lcode" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="5 位数字">
+    <button class="btn" type="button" id="captchaRefresh" aria-label="换一张验证码" title="点击换一张"><img id="captchaImage" alt="五位数字验证码"></button>
+  </div></div>
+  <label class="remember-login"><input type="checkbox" id="lremember" checked>保持登录 30 天（仅在自己的设备勾选）</label>
+  <div class="login-hint" id="loginHint" role="status" aria-live="polite"></div>
   <button class="btn primary" style="width:100%" id="lbtn">登录</button>
   <div class="muted" style="font-size:12px;margin-top:12px;text-align:center">忘记密码：在面板服务器执行 server.py passwd 新密码</div>
   <div class="login-theme"><button class="btn sm" type="button" data-theme-toggle>切换主题</button></div>
@@ -293,11 +305,11 @@ syncThemeButtons();
 
 function toast(msg, type){ const d=document.createElement('div'); d.className='tm '+(type||''); d.textContent=msg; $('#toast').appendChild(d); setTimeout(()=>d.remove(), type==='err'?5000:2600); }
 async function api(path, body){
-  const opt = body===undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)};
+  const opt = body===undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json','X-MinerHubX-Request':'1'}, body:JSON.stringify(body)};
   const r = await fetch(BASE+'api/'+path, opt);
   if (r.status===401){ showLogin(); throw new Error('请先登录'); }
   const j = await r.json();
-  if (j.ok===false) throw new Error(j.error || '操作失败');
+  if (j.ok===false){ const error=new Error(j.error || '操作失败'); error.retryAfter=j.retry_after||0; throw error; }
   return j;
 }
 async function act(path, body, okMsg){ try{ const j=await api(path, body); if(okMsg!==false) toast(j.msg||okMsg||'已完成','okk'); return j; }catch(e){ toast(e.message,'err'); throw e; } }
@@ -321,13 +333,56 @@ function rigSum(r){
 const STATE_TXT={off:'离线',hot:'超温停机',mining:'挖矿中',zero:'启动中/零算力',stopped:'已停止'};
 
 /* ---------------------------------------------------------- login */
-function showLogin(){ $('#login').classList.add('on'); setTimeout(()=>$('#lpw').focus(),50); }
+let loginBusy=false, captchaLoading=false, loginCaptchaId='', loginCaptchaRequired=false, challengeRequest=0;
+function syncLoginButton(){
+  $('#lbtn').disabled=loginBusy||captchaLoading||(loginCaptchaRequired&&!loginCaptchaId);
+  $('#lbtn').textContent=loginBusy?'登录中…':'登录';
+  $('#captchaRefresh').disabled=loginBusy||captchaLoading;
+}
+async function refreshLoginChallenge(){
+  const request=++challengeRequest;
+  captchaLoading=true; loginCaptchaId=''; $('#lcode').value=''; syncLoginButton();
+  try{
+    const response=await fetch(BASE+'api/login/challenge');
+    const data=await response.json();
+    if(request!==challengeRequest) return;
+    if(!data.ok) throw new Error(data.error||'验证码加载失败');
+    loginCaptchaRequired=data.required===true;
+    $('#loginCaptcha').hidden=!loginCaptchaRequired;
+    if(loginCaptchaRequired){
+      loginCaptchaId=data.id; $('#captchaImage').src=data.image;
+      $('#loginHint').textContent='请填写验证码，点击图片可换一张。';
+    }else{
+      $('#captchaImage').removeAttribute('src'); $('#loginHint').textContent='';
+    }
+  }catch(e){
+    if(request===challengeRequest) $('#loginHint').textContent=e.message;
+  }finally{ if(request===challengeRequest){ captchaLoading=false; syncLoginButton(); } }
+}
+function showLogin(){
+  const shown=$('#login').classList.contains('on');
+  $('#login').classList.add('on');
+  if(!shown){ refreshLoginChallenge(); setTimeout(()=>$('#lpw').focus(),50); }
+}
 async function doLogin(){
-  try{ await api('login',{password:$('#lpw').value}); $('#login').classList.remove('on'); $('#lpw').value=''; refresh(true); }
-  catch(e){ toast(e.message,'err'); }
+  if(loginBusy||captchaLoading) return;
+  if(!$('#lpw').value) return toast('请填写管理员密码','err');
+  if(loginCaptchaRequired&&(!loginCaptchaId||!/^\d{5}$/.test($('#lcode').value))) return toast('请填写 5 位数字验证码','err');
+  loginBusy=true; syncLoginButton();
+  try{
+    await api('login',{password:$('#lpw').value,remember:$('#lremember').checked,captcha_id:loginCaptchaId,captcha:$('#lcode').value});
+    $('#login').classList.remove('on'); $('#lpw').value=''; $('#lcode').value=''; loginCaptchaId='';
+    refresh(true);
+  }catch(e){ toast(e.message,'err'); await refreshLoginChallenge(); }
+  finally{ loginBusy=false; syncLoginButton(); }
 }
 $('#lbtn').onclick=doLogin; $('#lpw').onkeydown=e=>{ if(e.key==='Enter') doLogin(); };
-$('#logout').onclick=async()=>{ await fetch(BASE+'api/logout'); showLogin(); };
+$('#lcode').onkeydown=e=>{ if(e.key==='Enter') doLogin(); };
+$('#captchaRefresh').onclick=refreshLoginChallenge;
+$('#logout').onclick=async()=>{
+  try{ await api('logout',{}); }catch(e){ return toast(e.message,'err'); }
+  S.st=null; S.farm=null; S.sel.clear(); closeRig(); $('#main').innerHTML=''; $('#chips').innerHTML=''; showLogin();
+};
 
 /* ---------------------------------------------------------- refresh */
 async function refresh(full){
@@ -409,7 +464,7 @@ function vRigs(){
 }
 function rigCard(r){
   const s=rigSum(r), m=s.m;
-  const sub=[r.ip, m.algo?`<span class="tag algo">${esc(m.algo)}</span>`:'', fname(r.flight_id)?`<span class="tag">✈ ${esc(fname(r.flight_id))}</span>`:'<span class="tag">未分配飞行表</span>', oname(r.oc_id)?`<span class="tag">⚙ ${esc(oname(r.oc_id))}</span>`:''].filter(Boolean).join(' ');
+  const sub=[esc(r.ip), m.algo?`<span class="tag algo">${esc(m.algo)}</span>`:'', fname(r.flight_id)?`<span class="tag">✈ ${esc(fname(r.flight_id))}</span>`:'<span class="tag">未分配飞行表</span>', oname(r.oc_id)?`<span class="tag">⚙ ${esc(oname(r.oc_id))}</span>`:''].filter(Boolean).join(' ');
   const kp = r.online ? `<div class="kpis">
      <div class="kpi"><label>总算力</label><b class="hs">${fmtHs(s.hs)}</b></div>
      <div class="kpi"><label>功耗</label><b>${n0(s.power,' W')}</b></div>
@@ -748,7 +803,8 @@ function vSettings(){
      <button class="btn primary" onclick="saveSet(['temp_crit','temp_resume','wd_zero_min','wd_max_restarts','wd_reboot'])">保存</button></div>
    ${vTelegram(s, inp)}
    <div class="card"><h2 style="margin-bottom:12px">修改管理员密码</h2>
-     <div class="f"><label>新密码（至少 6 位）</label><input id="g_pw" type="password"></div>
+     <div class="f"><label for="g_current_pw">当前密码</label><input id="g_current_pw" type="password" autocomplete="current-password" maxlength="128"></div>
+     <div class="f"><label for="g_pw">新密码（12～128 位）</label><input id="g_pw" type="password" autocomplete="new-password" minlength="12" maxlength="128"></div>
      <button class="btn primary" onclick="changePw()">修改</button></div></div>`;
 }
 const TG_EV=[['alert_offline','矿机意外离线','计划内关机/重启不报；恢复在线时再通知'],['tg_ev_online','恢复在线 / 新矿机接入',''],
@@ -800,7 +856,12 @@ async function saveEntrance(){
   if(!confirm(v?`保存后面板地址变为：\n${url}\n\n请先收藏这个地址，旧地址将无法访问。确定？`:'确定关闭安全入口？面板将可以从根地址访问。')) return;
   await act('settings',{entrance:v},'已保存，正在跳转…'); setTimeout(()=>location.href=url, 800);
 }
-async function changePw(){ const pw=$('#g_pw').value; const j=await act('settings',{new_password:pw},'密码已修改，请重新登录'); if(j.relogin) showLogin(); }
+async function changePw(){
+  const pw=$('#g_pw').value;
+  if(pw.length<12||pw.length>128) return toast('新密码需为 12～128 位','err');
+  const j=await act('settings',{new_password:pw,current_password:$('#g_current_pw').value},'密码已修改，请重新登录');
+  if(j.relogin){ $('#main').innerHTML=''; S.st=null; S.farm=null; closeRig(); showLogin(); }
+}
 
 /* ---------------------------------------------------------- 启动 */
 refresh(true);

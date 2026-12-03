@@ -305,6 +305,12 @@ The bot only answers the chat ID you configured. If your server cannot reach Tel
 
 ## Security
 
+In 1.0.3, three failed logins from one IP within ten minutes require a single-use image CAPTCHA; eight failures block further attempts until that window clears. Across all IPs, 20 failed/pending logins per minute trigger CAPTCHA and 50 trigger throttling. Challenges expire after three minutes and are bound to the source IP. Rate-limit records persist in SQLite across restarts.
+
+"Keep signed in for 30 days" is checked by default. Without it, sessions last at most 24 hours and expire after 30 minutes without requests. Logout revokes the current session; password changes revoke all sessions. Upgrading to 1.0.3 requires signing in again. Password changes require the current password and a new password of 12–128 characters; existing passwords are preserved on upgrade.
+
+Dashboard writes require same-origin JSON requests with `X-MinerHubX-Request: 1`; logout uses POST. Reverse proxies must overwrite client-IP headers and set `X-Forwarded-Proto`. Public deployments still require HTTPS.
+
 - **The Farm Key is equivalent to root on your rigs** (it can send commands). Keep it private. If it leaks, regenerate it under Settings and reconfigure the rigs.
 - Keep the **security suffix** enabled and change the initial admin password.
 - On a public server, use an HTTPS reverse proxy and don't expose port 8800.
