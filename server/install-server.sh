@@ -6,7 +6,12 @@
 # =====================================================================
 set -euo pipefail
 [ "$(id -u)" = "0" ] || { echo "请用 root 或 sudo 运行"; exit 1; }
-PORT="${1:-8800}"
+PORT="${1:-}"
+if [ -z "$PORT" ] && [ -f /etc/systemd/system/minerhub-server.service ]; then
+  PORT="$(sed -n 's/^Environment=MINERHUB_PORT=//p' /etc/systemd/system/minerhub-server.service | head -n 1)"
+fi
+PORT="${PORT:-8800}"
+[[ "$PORT" =~ ^[0-9]{1,5}$ ]] && ((10#$PORT >= 1 && 10#$PORT <= 65535)) || { echo "端口必须为 1～65535"; exit 1; }
 SRC="$(cd "$(dirname "$0")" && pwd)"
 DST=/opt/minerhub-server
 
@@ -22,6 +27,10 @@ PY="$DST/venv/bin/python"
 cp -f "$SRC/requirements.txt" "$DST/"
 "$PY" -m pip install --disable-pip-version-check -r "$DST/requirements.txt"
 cp -f "$SRC/server.py" "$DST/"
+cp -f "$SRC/wallet_service.py" "$SRC/install-wallet.py" "$DST/"
+if [ "${MINERHUB_SKIP_OYSTER:-0}" != "1" ]; then
+  "$PY" "$DST/install-wallet.py" "$DST/bin/oyster"
+fi
 rm -rf "$DST/static" && cp -r "$SRC/static" "$DST/"
 
 FIRST=0

@@ -41,7 +41,7 @@ MinerHubX is based on [MinerHub](https://github.com/lingdujieshuo/MinerHub), add
 
 HiveOS started charging extra, while a small farm only needs a handful of things: see hashrate and temperatures, overclock, power rigs on and off on a schedule, reboot them remotely when something breaks, and get notified.
 
-MinerHubX is **one Python file for the dashboard and one Python file for the rig agent**. You run it on your own server, so all data stays with you: no subscription and no third party in between.
+MinerHubX uses a Python dashboard and rig agent. Version 1.1.0 adds a separate wallet module using official Oyster for synchronization and signing. Run it on your own server and keep custody of your data without a subscription.
 
 - The core dashboard and agent use the Python standard library: no Docker or database server (data lives in SQLite). Passkeys in 1.0.4 use `webauthn`, installed automatically in an isolated Python environment by the dashboard installer. The agent gains no dependencies.
 - For rigs there is **MinerHubX OS**, a minimal Ubuntu Server 24.04 with the NVIDIA driver, SRBMiner-MULTI and the agent built in. Flash it to a USB stick and boot.
@@ -59,6 +59,7 @@ MinerHubX is **one Python file for the dashboard and one Python file for the rig
 | **Watchdog** | Restarts a crashed miner; restarts the miner after N minutes of zero hashrate; reboots the system if that keeps failing; stops on over-temperature and resumes when cool; detects lost GPUs; forces a reboot via sysrq if the system hangs |
 | **Telegram** | Unexpected offline, back online, over-temperature, lost GPU, watchdog actions, hashrate drop, scheduler results, daily report; **bot commands**: `/status` `/rig` `/report` `/mine` `/stop` `/restart` `/reboot` `/shutdown` `/wake` `/mute` |
 | **Security** | Secret URL suffix; login throttling and CAPTCHA; Passkey sign-in; 30-day remembered sessions and revocation; rigs authenticate with a Farm Key |
+| **Temporary PRL wallet** | Create/import an English BIP39 wallet; balances, synchronization, receive QR, recent transactions and sending; encrypted mnemonic storage; separate per-operation wallet Passkey authorization |
 | **Offline tolerance** | If the dashboard or network goes down, rigs keep mining with their last configuration |
 
 ## Screenshots
@@ -116,7 +117,9 @@ Installed files:
 | Path | Purpose |
 |---|---|
 | `/opt/minerhub-server/server.py`, `static/` | Dashboard program |
-| `/opt/minerhub-server/data/minerhub.db` | **All data** (SQLite). Back up this one file |
+| `/opt/minerhub-server/data/minerhub.db` | Dashboard data only; wallet material requires a separate backup |
+| `/opt/minerhub-server/wallet-data/` | Wallet database, encrypted recovery material, Oyster data, and operation journal |
+| `/opt/minerhub-server/wallet.key` | Separate wallet encryption key, mode 0600; preserve securely with wallet backups |
 | systemd service `minerhub-server` | Starts on boot; logs via `journalctl -u minerhub-server -f` |
 
 Maintenance:
@@ -223,6 +226,20 @@ To upgrade SRBMiner, run the same command with `SRB_UPDATE=1` in front.
 ## User guide
 
 Switch between light and dark mode from the top-right button or login screen. Your browser remembers the choice; the first visit follows your system theme. On phones, a compact header, stacked metrics, and touch-friendly buttons keep rigs readable. Tap the GPU details button to expand individual GPU readings.
+
+### Temporary PRL wallet (1.1.0)
+
+> Use this wallet for temporary PRL storage only. Transfer funds out promptly; long-term storage is not recommended.
+
+Rerun `sudo bash server/install-server.sh` after upgrading. The installer installs dependencies and a SHA-256-pinned official **Oyster v1.5.8** binary; installation does not create a wallet or transfer funds. Existing custom dashboard ports are preserved. Configure an HTTPS public URL, bind a login Passkey, and open **PRL Wallet** to create or import a wallet. New wallets use 24 English BIP39 words; valid 12/15/18/21/24-word English phrases can be imported. This supports Oyster's default account without an additional BIP39 passphrase. Imports scan from the beginning; wait for synchronization before sending.
+
+The first Passkey approving wallet creation/import becomes a wallet-authorized device. Login Passkeys are not automatically wallet-authorized. Existing wallet authorization is required to add/remove wallet devices; the last device cannot be removed. A device with wallet authority cannot be deleted directly from login settings. If all wallet devices are lost or the domain changes, bind a new login Passkey, then recover wallet authorization using the offline mnemonic and the new Passkey. This revokes the old wallet authority list without replacing the wallet. `passkeys-reset` only resets login credentials and does not grant wallet authority.
+
+Every send, mnemonic view/export, and authority change needs a new single-use Passkey assertion. Sending binds the destination, exact eight-decimal PRL amount and **PRL/kB fee rate** to the authorization. The rate is not an exact total fee; Oyster calculates the fee from actual transaction size. Submitted transactions still require on-chain confirmation. A timeout/crash leaves an uncertain operation blocked from further sends; the panel never retries it. Refresh reconciles only a unique matching wallet transaction. Otherwise verify the records or recover in the official wallet before attempting another transfer.
+
+Mnemonic views hide after 30 seconds and on tab hiding/modal close; recovery words are not written to browser persistent storage. Exports are plaintext files intended for secure offline backup. The encrypted vault and operation contents use AES-256-GCM with a separate 0600 master-key file. Oyster runs as a separate managed process in SPV mode; its TLS RPC listens only on loopback port 54427 and its certificate is verified. Signing unlocks for at most 30 seconds and locks immediately afterward. Passkeys enforce application authorization; the server and encryption key remain part of the hot-wallet trust boundary.
+
+Back up the offline mnemonic. Full instance recovery additionally requires `wallet-data/`, the separate `wallet.key`, and dashboard `data/`; stop the service before copying live database directories for a consistent backup. Losing the master key cannot be repaired by the login password. Optional environment variables: `MINERHUB_WALLET_DIR`, `MINERHUB_WALLET_KEY_FILE`, `MINERHUB_OYSTER`, `MINERHUB_WALLET_PORT`. Manual installs also need `python server/install-wallet.py server/bin/oyster`; `MINERHUB_SKIP_OYSTER=1` installs the dashboard without wallet creation support. Reference: [Oyster RPC](https://github.com/pearl-research-labs/pearl/blob/v1.5.8/wallet/docs/user/json-rpc.md).
 
 ### Farm trends
 

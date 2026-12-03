@@ -1,2 +1,5 @@
 # Passkey signature / attestation verification (Duo Labs py_webauthn).
 webauthn==3.0.1
+cryptography==51.0.0
+mnemonic==0.21
+qrcode==8.2

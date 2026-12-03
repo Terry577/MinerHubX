@@ -12,7 +12,7 @@ MinerHubX Server —— 自建矿场监控面板（HiveOS 替代）
        python3 server.py passkeys-reset   移除所有 Passkey 并撤销登录会话
 环境变量: MINERHUB_PORT / MINERHUB_HOST / MINERHUB_DATA / MINERHUB_PUBLIC_URL
 """
-import base64, hashlib, hmac, html, ipaddress, json, os, re, secrets, sqlite3, struct, sys, threading, time, traceback, zlib
+import atexit, base64, hashlib, hmac, html, ipaddress, json, os, re, secrets, sqlite3, struct, sys, threading, time, traceback, zlib
 import urllib.error, urllib.parse, urllib.request, mimetypes
 from datetime import datetime, timedelta
 from http.cookies import SimpleCookie, CookieError
@@ -29,7 +29,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.0.4"
+VERSION = "1.1.0"
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("MINERHUB_DATA", os.path.join(BASE, "data"))
 STATIC_DIR = os.path.join(BASE, "static")
@@ -49,6 +49,21 @@ os.makedirs(DATA_DIR, exist_ok=True)
 DB = sqlite3.connect(os.path.join(DATA_DIR, "minerhub.db"), check_same_thread=False, isolation_level=None)
 DB.row_factory = sqlite3.Row
 LOCK = threading.RLock()
+WALLET_MANAGER = None
+
+def get_wallet():
+    global WALLET_MANAGER
+    with LOCK:
+        if WALLET_MANAGER is None:
+            from wallet_service import WalletManager
+            parent = os.path.dirname(os.path.abspath(DATA_DIR))
+            WALLET_MANAGER = WalletManager(
+                os.environ.get("MINERHUB_WALLET_DIR", os.path.join(parent, "wallet-data")),
+                os.environ.get("MINERHUB_WALLET_KEY_FILE", os.path.join(parent, "wallet.key")),
+                os.environ.get("MINERHUB_OYSTER", os.path.join(BASE, "bin", "oyster")),
+                int(os.environ.get("MINERHUB_WALLET_PORT", "54427")))
+            atexit.register(WALLET_MANAGER.close)
+        return WALLET_MANAGER
 
 SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -909,7 +924,7 @@ def check_session(tok):
 def reserve_auth_attempt(ip, kind):
     """Reserve before checking credentials, so concurrent requests cannot race limits."""
     now = int(time.time())
-    ip_limit, ip_window, global_limit = (8, 600, 50) if kind in ("login", "passkey_login", "passkey_manage") else (30, 60, 300)
+    ip_limit, ip_window, global_limit = (8, 600, 50) if kind in ("login", "passkey_login", "passkey_manage", "wallet_verify") else (30, 60, 300)
     with LOCK:
         x("DELETE FROM auth_attempts WHERE ts<=?", (now - 600,))
         for query, args, limit, window in (
@@ -1298,7 +1313,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("请求长度无效")
         n = int(size)
         path = urllib.parse.urlsplit(self.path).path
-        limit = 4096 if path.endswith("/api/login") else 65536 if "/api/passkey/" in path else 4_000_000
+        limit = 4096 if path.endswith("/api/login") else 65536 if any(p in path for p in ("/api/passkey/", "/api/wallet/")) else 4_000_000
         if n > limit:
             raise ValueError("请求内容过大")
         raw = self.rfile.read(n) if n else b""
@@ -1365,6 +1380,82 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.route("POST")
 
+    def wallet(self, method, path, body):
+        if not self._authed():
+            return self._json({"ok": False, "error": "unauthorized"}, 401)
+        op = path.removeprefix("/api/wallet/")
+        if op not in ("status", "prepare", "confirm"):
+            return self._json({"ok": False, "error": "not found"}, 404)
+        if method != ("GET" if op == "status" else "POST"):
+            return self._json({"ok": False, "error": "method not allowed"}, 405)
+        try:
+            from wallet_service import WalletError, b64, unb64
+            wallet = get_wallet()
+            rows = q("SELECT * FROM passkeys")
+            keys = {row["id"]: {"public_key": b64(row["public_key"]), "sign_count": row["sign_count"],
+                "rp_id": row["rp_id"], "name": row["name"], "user_id": sget("passkey_user_id")} for row in rows}
+            if op == "status":
+                data = wallet.status()
+                trusted = {key["id"] for key in data.get("trusted", [])}
+                data["login_keys"] = [{"id": cid, "name": key["name"], "rp_id": key["rp_id"], "wallet_authorized": cid in trusted} for cid, key in keys.items()]
+                try:
+                    origin, _ = passkey_config()
+                    data["origin"] = origin
+                except ValueError as error:
+                    data["authorization_error"] = str(error)
+                if data.get("address"):
+                    import qrcode
+                    qr = qrcode.QRCode(border=4)
+                    qr.add_data(data["address"])
+                    qr.make(fit=True)
+                    matrix = qr.get_matrix()
+                    size = len(matrix)
+                    pixels = " ".join("M%d %dh1v1h-1z" % (x, y) for y, line in enumerate(matrix) for x, bit in enumerate(line) if bit)
+                    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" shape-rendering="crispEdges"><rect width="100%%" height="100%%" fill="white"/><path d="%s" fill="black"/></svg>' % (size, size, pixels)
+                    data["qr"] = "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+                return self._json(dict(data, ok=True))
+            origin, rp_id = passkey_config()
+            if self.headers.get("Origin") != origin:
+                return self._json({"ok": False, "error": "请通过面板的 HTTPS 对外地址使用钱包：" + origin}, 403)
+            context = {"origin": origin, "rp_id": rp_id, "ip": self._ip(), "session": session_hash(self._session_token()),
+                       "generation": session_hash("wallet-generation")}
+            attempt, retry = reserve_auth_attempt(self._ip(), "wallet_prepare" if op == "prepare" else "wallet_verify")
+            if retry:
+                return self._json({"ok": False, "error": "操作过于频繁，请稍后重试"}, 429, {"Retry-After": str(retry)})
+            if op == "prepare":
+                ident, record = wallet.prepare(body.get("action"), body, context, keys)
+                options = wa.generate_authentication_options(rp_id=rp_id, challenge=unb64(record["challenge"]), timeout=120000,
+                    allow_credentials=[wa_types.PublicKeyCredentialDescriptor(id=unb64(cid)) for cid in record["keys"]],
+                    user_verification=wa_types.UserVerificationRequirement.REQUIRED)
+                return self._json({"ok": True, "intent_id": ident, "summary": record["summary"], "options": json.loads(wa.options_to_json(options))})
+            ident = body.get("intent_id")
+            if not isinstance(ident, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32}", ident):
+                raise WalletError("钱包操作编号无效")
+            def verify(credential, challenge, key):
+                try:
+                    handle = (credential.get("response") or {}).get("userHandle")
+                    client = json.loads(unb64(credential["response"]["clientDataJSON"]))
+                    if client.get("crossOrigin", False) is not False or key["rp_id"] != rp_id:
+                        raise ValueError("invalid origin")
+                    if handle is not None and unb64(handle) != unb64(key["user_id"]):
+                        raise ValueError("invalid user handle")
+                    verified = wa.verify_authentication_response(credential=credential, expected_challenge=unb64(challenge),
+                        expected_rp_id=rp_id, expected_origin=origin, credential_public_key=unb64(key["public_key"]),
+                        credential_current_sign_count=key["sign_count"], require_user_verification=True)
+                    return verified.new_sign_count
+                except Exception:
+                    raise WalletError("Passkey 钱包授权验证失败，操作已取消") from None
+            def still_authed():
+                return check_session(self._session_token()) and passkey_config() == (origin, rp_id)
+            result = wallet.confirm(ident, body.get("credential"), context, verify, still_authed)
+            x("UPDATE auth_attempts SET success=1 WHERE id=?", (attempt,))
+            add_event(None, "info", "钱包操作：%s · %s%s" % (result.get("action", ""), result.get("status", ""), (" · " + result["txid"]) if result.get("txid") else ""), notify=False)
+            return self._json(dict(result, ok=True))
+        except ImportError:
+            return self._json({"ok": False, "error": "钱包组件未安装，请重新运行面板安装脚本"}, 503)
+        except (WalletError, ValueError) as error:
+            return self._json({"ok": False, "error": str(error)}, 400)
+
     def passkey(self, method, path, body, cookie_path):
         op = path.removeprefix("/api/passkey/")
         known = {"status", "list", "register/options", "register/verify", "login/options", "login/verify", "delete"}
@@ -1383,6 +1474,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "available": False, "enabled": False, "reason": str(error)})
         if op == "list":
             return self._json({"ok": True, "passkeys": q("SELECT id,rp_id,name,created,last_used FROM passkeys ORDER BY created DESC")})
+        if op == "delete":
+            try:
+                if body.get("id") in get_wallet().trusted_ids():
+                    return self._json({"ok": False, "error": "此 Passkey 仍有钱包授权，请先在 PRL 钱包页使用已有钱包 Passkey 撤销授权"}, 400)
+            except ImportError:
+                return self._json({"ok": False, "error": "钱包组件未安装，暂不能确认凭据权限，请重新运行安装脚本"}, 503)
         ip = self._ip()
         kind = "passkey_login" if op == "login/verify" else "passkey_options" if op == "login/options" else "passkey_manage"
         attempt, retry = reserve_auth_attempt(ip, kind)
@@ -1526,6 +1623,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "error": "请求来源或格式无效，请刷新页面后重试"}, 403)
             if path.startswith("/api/passkey/"):
                 return self.passkey(method, path, body, cookie_path)
+            if path.startswith("/api/wallet/"):
+                return self.wallet(method, path, body)
             if path == "/api/login/challenge" and method == "GET":
                 ip = self._ip()
                 _, retry = reserve_auth_attempt(ip, "challenge")
@@ -1659,6 +1758,18 @@ def main():
     if len(sys.argv) > 1:
         return cli()
     init_db()
+    def wallet_watch():
+        while True:
+            try:
+                wallet = get_wallet()
+                with wallet.lock:
+                    cfg = wallet.config()
+                    if cfg and cfg["state"] == "ready":
+                        wallet._start(cfg)
+            except Exception:
+                pass  # Wallet state/error is shown in the authenticated wallet page.
+            time.sleep(15)
+    threading.Thread(target=wallet_watch, daemon=True).start()
     threading.Thread(target=monitor_loop, daemon=True).start()
     threading.Thread(target=tg_sender_loop, daemon=True).start()
     threading.Thread(target=tg_bot_loop, daemon=True).start()

@@ -69,6 +69,12 @@ header{position:sticky;top:0;z-index:20;background:var(--header);backdrop-filter
 .passkey-entry{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}
 .passkey-entry>div{min-width:0;overflow-wrap:anywhere}.passkey-entry small{display:block;color:var(--muted);margin-top:4px;font-size:12px}
 .passkey-entry .btn{flex:none}
+.wallet-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.wallet-metrics .farm-metric{font-size:22px;overflow-wrap:anywhere}.wallet-metrics small{font-size:14px}
+.wallet-receive{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.wallet-qr{width:156px;height:156px;background:white;border-radius:8px}
+.wallet-address{overflow-wrap:anywhere;user-select:text}.wallet-txid{min-width:180px;max-width:360px;overflow-wrap:anywhere;font-family:var(--mono);font-size:12px}
+.wallet-notice{font-weight:600;line-height:1.7}
+@media(max-width:700px){.wallet-metrics{grid-template-columns:minmax(0,1fr)}.wallet-receive{flex-direction:column;align-items:stretch}.wallet-qr{align-self:center}.wallet-txid{min-width:160px}}
 .hwrap{max-width:1500px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .logo{display:flex;align-items:center;gap:9px;font-weight:700;font-size:17px;letter-spacing:.3px}
 .logo svg{width:24px;height:24px}
@@ -260,7 +266,7 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
   </div>
   <nav id="nav">
     <a data-tab="rigs" class="on">矿机</a><a data-tab="flights">飞行表</a><a data-tab="ocs">超频</a>
-    <a data-tab="schedules">定时任务</a><a data-tab="events">事件</a><a data-tab="settings">设置</a>
+    <a data-tab="schedules">定时任务</a><a data-tab="events">事件</a><a data-tab="wallet">PRL 钱包</a><a data-tab="settings">设置</a>
   </nav>
 </header>
 <main id="main"></main>
@@ -281,6 +287,7 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
 </div></div>
 <div id="toast"></div>
 
+<script src="wallet.js"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -428,6 +435,7 @@ async function refreshLoginChallenge(){
   }finally{ if(request===challengeRequest){ captchaLoading=false; syncLoginButton(); } }
 }
 function showLogin(){
+  clearWalletSecret(); W.data=null; W.request++;
   const shown=$('#login').classList.contains('on');
   $('#login').classList.add('on');
   if(!shown){ refreshLoginChallenge(); loadPasskeyLogin(); setTimeout(()=>$('#lpw').focus(),50); }
@@ -468,14 +476,15 @@ function renderHeader(){
     + Object.entries(algo).map(([a,v])=>`<span class="chip hs">${esc(a)}<b>${fmtHs(v)}</b></span>`).join('');
   $('#clock').textContent = st.local_time;
 }
-$('#nav').onclick=e=>{ const a=e.target.closest('a'); if(!a) return; S.tab=a.dataset.tab; $$('#nav a').forEach(x=>x.classList.toggle('on',x===a)); renderTab(); if(S.tab==='events') loadEvents(); };
+$('#nav').onclick=e=>{ const a=e.target.closest('a'); if(!a) return; clearWalletSecret(); S.tab=a.dataset.tab; $$('#nav a').forEach(x=>x.classList.toggle('on',x===a)); renderTab(); if(S.tab==='events') loadEvents(); };
 
 function renderTab(){
-  const f={rigs:vRigs,flights:vFlights,ocs:vOcs,schedules:vSched,events:()=>'<div id="evbox" class="tbl"><div class="empty">加载中…</div></div>',settings:vSettings}[S.tab];
+  const f={rigs:vRigs,flights:vFlights,ocs:vOcs,schedules:vSched,events:()=>'<div id="evbox" class="tbl"><div class="empty">加载中…</div></div>',settings:vSettings,wallet:vWallet}[S.tab];
   if (S.tab==='settings' && $('#main').contains(document.activeElement) && document.activeElement.tagName==='INPUT') return;
   $('#main').innerHTML=f();
   if (S.tab==='rigs') bindRigs();
   if (S.tab==='settings') loadPasskeySettings();
+  if (S.tab==='wallet'){ bindWallet(); loadWallet(); }
 }
 
 /* ---------------------------------------------------------- 矿机列表 */
@@ -546,7 +555,7 @@ function rigCard(r){
      + `<button class="btn sm" data-a="restart_miner">↻ 矿工</button><button class="btn sm danger" data-a="reboot">⟲ 重启</button><button class="btn sm danger" data-a="shutdown">⏻ 关机</button>`
    : `<button class="btn sm" data-a="wol">⚡ 唤醒</button>`;
   const gp = r.online && s.g.length ? `<div class="gpus">${s.g.map(g=>`<div class="gpu ${m.running&&!g.hs?'nohs':''}">
-     <div class="t"><span>GPU${g.i}</span><span title="${esc(g.name)}">${esc(g.name)}</span></div>
+     <div class="t"><span>GPU${esc(g.i)}</span><span title="${esc(g.name)}">${esc(g.name)}</span></div>
      <div class="h">${m.running?fmtHs(g.hs):'—'}</div>
      <div class="m"><span class="${tcls(g.temp)}">${n0(g.temp,'°')}</span><span>${n0(g.fan,'%')}</span><span>${n0(g.power,'W')}</span></div></div>`).join('')}</div>`
    : (r.online && s.m && r.stats.gpu_error ? `<div class="gpus"><div class="bad" style="grid-column:1/-1">${esc(r.stats.gpu_error)}</div></div>`:'');
@@ -590,7 +599,7 @@ async function bulk(a){
     toast(`已下发 ${ids.length-bad.length} 台`+(bad.length?`，失败 ${bad.length} 台：`+bad.map(x=>rname(x.id)+'('+x.msg+')').join('；'):''), bad.length?'err':'okk'); }catch(e){ toast(e.message,'err'); }
   setTimeout(()=>refresh(), 600);
 }
-function goTab(t){ $$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.tab===t)); S.tab=t; renderTab(); }
+function goTab(t){ clearWalletSecret(); $$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.tab===t)); S.tab=t; renderTab(); }
 
 /* ---------------------------------------------------------- 矿机详情抽屉 */
 function openRig(id){ S.rid=id; S.dtab='ov'; S.cfgDirty=false; $$('#dtabs a').forEach(a=>a.classList.toggle('on',a.dataset.d==='ov')); $('#dbody').innerHTML='<div class="empty">加载中…</div>'; $('#drawer').classList.add('on'); $('#mask').classList.add('on'); loadDetail(true); }
@@ -633,10 +642,10 @@ function dOverview(d,s){
     ['内存',i.mem_total?`${(i.mem_total-i.mem_avail)} / ${i.mem_total} MB`:'—'],['磁盘剩余',i.disk_free_gb!=null?i.disk_free_gb+' GB':'—'],['负载',(i.load||[]).join(' ')],['系统运行',fmtDur(i.uptime)],
     ['Agent',i.agent],['矿工',m.version||'—'],['算法',m.algo||'—'],['矿池',m.pool||'—'],['期望状态',d.desired==='mining'?'挖矿':'停止'],
     ['下次定时开机',d.cfg&&d.cfg.next_wake?tm(d.cfg.next_wake):'未设置'],['最后心跳',ago(d.last_seen)],['API',m.api_ok?'<span class="ok">正常</span>':(m.running?'<span class="warn">未响应</span>':'—')]];
-  const rows=s.g.map(g=>`<tr><td>GPU${g.i}</td><td>${esc(g.name)}</td><td class="mono">${g.bus!=null?g.bus.toString(16).padStart(2,'0'):'—'}</td><td><b style="color:var(--accent2)">${m.running?fmtHs(g.hs):'—'}</b></td>
+  const rows=s.g.map(g=>`<tr><td>GPU${esc(g.i)}</td><td>${esc(g.name)}</td><td class="mono">${g.bus!=null&&Number.isFinite(Number(g.bus))?Number(g.bus).toString(16).padStart(2,'0'):'—'}</td><td><b style="color:var(--accent2)">${m.running?fmtHs(g.hs):'—'}</b></td>
     <td class="${tcls(g.temp)}">${n0(g.temp,'°C')}</td><td>${n0(g.fan,'%')}</td><td>${n0(g.power)} / ${n0(g.plimit,' W')}</td><td>${n0(g.core)}</td><td>${n0(g.mem)}</td><td>${n0(g.util,'%')}</td><td>${g.vram?Math.round(g.vram/1024)+' G':'—'}</td>
     <td>${g.hs&&g.power?fmtHs(g.hs/g.power).replace('/s','/W'):'—'}</td></tr>`).join('');
-  return `<div class="kv">${kv.map(([k,v])=>`<div><label>${k}</label><span title="${esc(String(v??'').replace(/<[^>]+>/g,''))}">${typeof v==='string'&&v.startsWith('<span')?v:esc(v??'—')}</span></div>`).join('')}</div>
+  return `<div class="kv">${kv.map(([k,v])=>`<div><label>${k}</label><span title="${esc(String(v??'').replace(/<[^>]+>/g,''))}">${k==='API'?v:esc(v??'—')}</span></div>`).join('')}</div>
     <div class="tbl"><table><tr><th>#</th><th>型号</th><th>总线</th><th>算力</th><th>温度</th><th>风扇</th><th>功耗/功耗墙</th><th>核心 MHz</th><th>显存 MHz</th><th>利用率</th><th>显存</th><th>能效</th></tr>${rows||'<tr><td colspan="12" class="muted">无 GPU 数据'+(d.stats&&d.stats.gpu_error?'：'+esc(d.stats.gpu_error):'')+'</td></tr>'}
     ${s.g.length?`<tr><td colspan="3"><b>合计</b></td><td><b style="color:var(--accent2)">${fmtHs(s.hs)}</b></td><td></td><td></td><td><b>${n0(s.power,' W')}</b></td><td colspan="5"></td></tr>`:''}</table></div>`;
 }
@@ -663,7 +672,7 @@ function ocPerGpu(oc, gpus){
   const warn=cols.filter(([k])=>{ const n=splitOc(oc[k]).length; return n>1&&n!==gpus.length; }).map(([k,l])=>`${l} 填了 ${splitOc(oc[k]).length} 个值，这台有 ${gpus.length} 张卡`);
   return `<h2 style="margin:16px 0 8px">每张卡实际会用的超频</h2>${warn.length?`<div class="hint warn" style="margin-bottom:6px">⚠ ${warn.join('；')}（不足的用最后一个值补齐，多余的忽略）</div>`:''}
     <div class="tbl"><table><tr><th>GPU</th><th>型号</th>${cols.map(c=>`<th>${c[1]}</th>`).join('')}</tr>
-    ${gpus.map((g,i)=>`<tr><td>GPU${g.i}</td><td>${esc(g.name)}</td>${cols.map(([k])=>`<td class="mono">${esc(pick(k,i))}</td>`).join('')}</tr>`).join('')}</table></div>`;
+    ${gpus.map((g,i)=>`<tr><td>GPU${esc(g.i)}</td><td>${esc(g.name)}</td>${cols.map(([k])=>`<td class="mono">${esc(pick(k,i))}</td>`).join('')}</tr>`).join('')}</table></div>`;
 }
 function buildArgsWildrig(fl, oc, ngpu, rig, ex){
   let pool=String(fl.pool||'').trim(); if(!pool.includes('://')) pool=(+fl.tls?'stratum+ssl://':'stratum+tcp://')+pool;
@@ -741,8 +750,8 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='tcmd
 
 /* ---------------------------------------------------------- 弹窗 */
 let mHandler=null;
-function openModal(title, html, onOk, okText){ $('#mtitle').textContent=title; $('#mbody').innerHTML=html; $('#mok').textContent=okText||'保存'; mHandler=onOk; $('#modal').classList.add('on'); }
-function closeModal(){ $('#modal').classList.remove('on'); mHandler=null; }
+function openModal(title, html, onOk, okText){ clearWalletSecret(); $('#mtitle').textContent=title; $('#mbody').innerHTML=html; $('#mok').textContent=okText||'保存'; mHandler=onOk; $('#modal').classList.add('on'); }
+function closeModal(){ walletModalClosed(); $('#modal').classList.remove('on'); $('#mbody').replaceChildren(); mHandler=null; }
 $('#mcancel').onclick=closeModal; $('#modal').onclick=e=>{ if(e.target.id==='modal') closeModal(); };
 $('#mok').onclick=async()=>{ if(!mHandler) return; $('#mok').disabled=true; try{ await mHandler(); }catch(e){} $('#mok').disabled=false; };
 const val=id=>{ const e=$('#'+id); return e.type==='checkbox'?(e.checked?1:0):e.value.trim(); };
@@ -893,7 +902,7 @@ async function registerPasskey(){
   finally{ button.textContent='添加 Passkey'; if($('#pkPassword')) $('#pkPassword').value=''; await loadPasskeySettings(); }
 }
 function removePasskey(id,name){
-  openModal('移除 Passkey',`<p>移除「${esc(name)}」后，此凭据无法继续登录，其他设备的登录会话也会撤销。</p>
+  openModal('移除 Passkey',`<p>移除「${esc(name)}」后，此凭据无法继续登录，其他设备的登录会话也会撤销。若仍有钱包授权，请先在 PRL 钱包页撤销。</p>
     <div class="f"><label for="pkRemovePassword">请输入当前管理员密码确认</label><input id="pkRemovePassword" type="password" autocomplete="current-password" maxlength="128"></div>`,
     async()=>{
       const password=$('#pkRemovePassword').value;

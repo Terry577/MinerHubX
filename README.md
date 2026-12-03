@@ -39,7 +39,7 @@ MinerHubX 基于 [MinerHub](https://github.com/lingdujieshuo/MinerHub) 开发，
 
 HiveOS 开始额外收费，而小矿场真正需要的功能其实不多：看算力、看温度、超频、定时开关机、出问题能远程重启并且收到通知。
 
-MinerHubX 用**一个 Python 文件做面板，一个 Python 文件做矿机 Agent**，部署在你自己的服务器上。数据全部在你手里，没有订阅费，也不经过任何第三方。
+MinerHubX 用 Python 面板和矿机 Agent 管理矿场；1.1.0 新增独立的钱包模块，复用官方 Oyster 同步和签名。部署在自己的服务器上，数据由你保管，没有订阅费。
 
 - 基础面板和 Agent 使用 Python 标准库，不需要 Docker 或数据库服务（数据存在 SQLite 文件里）。1.0.4 的 Passkey 使用 `webauthn` 校验库，面板安装脚本会自动在独立 Python 环境中安装；Agent 不增加依赖。
 - 矿机端提供现成的 **MinerHubX OS**：基于 Ubuntu Server 24.04，集成 NVIDIA 驱动、SRBMiner-MULTI 和 Agent，刻进 U 盘就能开机挖矿。
@@ -58,6 +58,7 @@ MinerHubX 用**一个 Python 文件做面板，一个 Python 文件做矿机 Age
 | **看门狗** | 矿工崩溃自动拉起；零算力 N 分钟重启矿工；反复无效则重启系统；超温停机、降温自动恢复；掉卡检测；系统卡死时用 sysrq 强制重启 |
 | **Telegram** | 意外离线、恢复在线、超温、掉卡、看门狗动作、算力明显下降、定时任务结果、每日日报；**机器人命令**：`/status` `/rig` `/report` `/mine` `/stop` `/restart` `/reboot` `/shutdown` `/wake` `/mute` |
 | **安全** | 安全入口后缀；登录失败限速与验证码；Passkey 通行密钥登录；30 天保持登录与会话撤销；Farm Key 鉴权矿机 |
+| **PRL 临时钱包** | 创建 / 导入英文 BIP39 钱包、余额与同步状态、收款二维码、最近 100 条交易、转出；助记词加密保存，查看 / 导出与每笔转账单独验证钱包 Passkey；登录凭据不自动获得钱包授权 |
 | **断网容错** | 面板挂了或断网，矿机照常按最后一次配置继续挖 |
 
 ## 截图
@@ -115,7 +116,9 @@ sudo bash install-server.sh
 | 路径 | 说明 |
 |---|---|
 | `/opt/minerhub-server/server.py`、`static/` | 面板程序 |
-| `/opt/minerhub-server/data/minerhub.db` | **全部数据**（SQLite），备份这一个文件即可 |
+| `/opt/minerhub-server/data/minerhub.db` | 面板数据（SQLite），不包含钱包密钥；钱包需另行备份 |
+| `/opt/minerhub-server/wallet-data/` | 独立钱包数据库、加密助记词、Oyster 钱包及交易操作记录 |
+| `/opt/minerhub-server/wallet.key` | 独立钱包加密主密钥，0600 权限，必须与钱包数据一起妥善备份 |
 | systemd 服务 `minerhub-server` | 开机自启，`journalctl -u minerhub-server -f` 查看日志 |
 
 常用维护命令：
@@ -222,6 +225,26 @@ curl -fsSL http://面板地址:8800/dl/install-agent.sh | sudo bash -s -- http:/
 ## 功能使用教程
 
 网页右上角和登录页可切换浅色 / 深色模式，选择会保存在当前浏览器；首次访问跟随系统主题。手机端使用紧凑页头、分行指标和触控按钮，点击「展开显卡明细」查看每张卡的数据。
+
+### PRL 临时钱包（1.1.0）
+
+> 本钱包仅建议临时存放 PRL，请及时转出，不建议长期存放。
+
+1. 拉取代码后重新运行 `sudo bash server/install-server.sh`。安装脚本安装 Python 依赖，并下载固定版本 **Oyster v1.5.8**，核对内置 SHA-256 后安装；安装本身不会创建钱包或转账。已有自定义端口会保留，也可显式传入端口。
+2. 配置 HTTPS 域名及【设置 → 面板对外地址】，绑定登录 Passkey，然后打开【PRL 钱包】创建或导入钱包。生成 24 个英文 BIP39 单词，支持导入有效的 12 / 15 / 18 / 21 / 24 词英文助记词；兼容官方 Oyster 默认账户，不支持额外 BIP39 口令。
+3. 核对网络并完成 Passkey 验证。首次签署创建 / 导入操作的 Passkey 获得钱包授权。网络创建后固定；导入从头扫描，余额完整显示和转出需等待同步。
+4. 收款页显示当前地址和本地生成的二维码。转账确认固定完整收款地址、精确到 Grain（1e-8 PRL）的金额及 PRL/kB 费率，再进行一次性 Passkey 验证。费率不是固定总手续费，实际手续费另计；提交不等于链上确认。
+5. 查看 / 导出助记词每次均需钱包 Passkey。查看 30 秒自动隐藏，离开标签页或关闭弹窗也会隐藏；不会存入浏览器持久存储。导出文件是明文备份，需自行妥善保管。
+
+**钱包授权独立于登录。** 新增登录 Passkey 不自动获得钱包权限，须由已有钱包 Passkey 授权。撤销钱包授权也需已有钱包 Passkey，至少保留一个；仍具钱包授权的凭据不能直接从登录设置删除。设备全部丢失或更换域名时，可先绑定新登录 Passkey，再使用离线助记词及新 Passkey 恢复钱包授权，原授权名单撤销，钱包与余额保留。`passkeys-reset` 仅重置登录凭据，不会解密、删除钱包或授予新钱包权限。
+
+**异常结果不会自动重发。** 转账操作和状态持久化；如果 RPC 超时或进程中断导致结果不明确，禁止继续转出。刷新时仅在发现唯一匹配的本钱包转出记录后解除锁定。无法核实的情况不会猜测失败；请通过交易记录核实，必要时用离线助记词在官方钱包恢复，避免重复付款。
+
+**存储与运行：** 助记词、钱包口令、钱包授权名单及操作内容用 AES-256-GCM 加密，主密钥不放入面板 SQLite。Oyster 为独立子进程，使用 SPV 模式和本机 TLS RPC，校验其证书；默认端口 54427 仅绑定 `127.0.0.1`，无需向公网开放。签名临时解锁 30 秒，操作后立即锁定；锁定失败会停止受管签名进程。Passkey 是操作授权，服务器和加密主密钥仍属于热钱包信任边界。
+
+**备份：** 优先通过钱包 Passkey 离线备份助记词；完整实例恢复还需安全备份 `wallet-data/`、独立的 `wallet.key` 及面板 `data/`。复制运行中的 SQLite 文件并不构成一致性备份，完整目录备份请先停止面板服务。丢失主密钥不能用登录密码解密钱包数据；导出的离线助记词可在官方钱包恢复。不要把钱包目录或主密钥提交到 Git、上传公开备份或放进普通面板下载目录。
+
+可选环境变量：`MINERHUB_WALLET_DIR`、`MINERHUB_WALLET_KEY_FILE`、`MINERHUB_OYSTER`、`MINERHUB_WALLET_PORT`。手动部署需安装 `server/requirements.txt` 并执行 `python server/install-wallet.py server/bin/oyster`；`MINERHUB_SKIP_OYSTER=1` 可只安装面板，钱包创建功能会保持不可用。官方接口参考 [Oyster JSON-RPC](https://github.com/pearl-research-labs/pearl/blob/v1.5.8/wallet/docs/user/json-rpc.md)。
 
 ### 矿场趋势
 
