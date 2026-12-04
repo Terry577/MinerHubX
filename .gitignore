@@ -18,3 +18,11 @@ os/work/
 # 可选的第三方矿工二进制 / optional miner binaries
 server/static/dl/ldminer
 server/static/dl/*.tar.gz
+# Native Windows agent build output and local credentials
+windows-agent/dist/
+windows-agent/agent.json
+windows-agent/state.json
+windows-agent/logs/
+windows-agent/*.exe
+server/static/dl/windows-agent.zip
+server/static/dl/windows-agent.zip.sha256

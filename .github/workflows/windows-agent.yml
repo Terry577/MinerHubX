@@ -1,0 +1,42 @@
+name: Windows agent
+on:
+  push:
+    paths: ['windows-agent/**', 'server/server.py', 'server/static/index.html', 'tests/*windows_agent*', '.github/workflows/windows-agent.yml']
+  pull_request:
+    paths: ['windows-agent/**', 'server/server.py', 'server/static/index.html', 'tests/*windows_agent*', '.github/workflows/windows-agent.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-and-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: windows-agent/go.mod
+          cache-dependency-path: windows-agent/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Test Windows agent against the real backend
+        working-directory: windows-agent
+        shell: pwsh
+        run: |
+          $env:MINERHUB_TEST_PYTHON = (Get-Command python).Source
+          go test -v -count=1 ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package standalone Windows EXE
+        shell: pwsh
+        run: ./windows-agent/build.ps1 -CopyToServer
+      - name: Check platform-specific dashboard controls
+        shell: pwsh
+        run: node tests/test_windows_agent_ui.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minerhub-agent-windows-amd64
+          path: |
+            windows-agent/dist/*.zip
+            windows-agent/dist/*.sha256

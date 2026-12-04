@@ -1,0 +1,12 @@
+{
+  "server": "https://miner.example.com",
+  "farm_key": "YOUR_FARM_KEY",
+  "rig_id": "win-rig-01",
+  "miner_path": "miners\\srbminer\\SRBMiner-MULTI.exe",
+  "ldminer_path": "miners\\ldminer\\ldminer.exe",
+  "wildrig_path": "miners\\wildrig\\wildrig-multi.exe",
+  "api_port": 21550,
+  "interval": 10,
+  "allow_shell": true,
+  "allow_power": true
+}

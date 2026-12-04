@@ -1048,6 +1048,7 @@ SET_KEYS = ["tz", "temp_crit", "temp_resume", "wd_zero_min", "wd_max_restarts", 
 def public_settings():
     d = {k: sget(k) for k in SET_KEYS}
     d["farm_key"] = sget("farm_key")
+    d["windows_agent_available"] = os.path.isfile(os.path.join(STATIC_DIR, "dl", "windows-agent.zip"))
     return d
 
 def api_state():

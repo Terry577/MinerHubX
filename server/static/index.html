@@ -643,12 +643,17 @@ function renderDetail(force){
   if(t==='ov') box.innerHTML=dOverview(d,s);
   if(t==='cfg'){ box.innerHTML=dConfig(d); bindCfg(d); }
   if(t==='chart') box.innerHTML=dChart(d);
-  if(t==='log') box.innerHTML=`<div class="toolbar"><button class="btn primary" onclick="fetchLog()">读取最新日志</button><span class="muted">矿工日志：/var/log/minerhub/miner.log（最后 200 行）</span></div><div id="logbox"></div>`;
-  if(t==='term') box.innerHTML=dTerm();
+  if(t==='log') box.innerHTML=`<div class="toolbar"><button class="btn primary" onclick="fetchLog()">读取最新日志</button><span class="muted">矿工日志：${isWindowsRig(d)?'安装目录下的 logs\\miner.log':'/var/log/minerhub/miner.log'}（最后 200 行）</span></div><div id="logbox"></div>`;
+  if(t==='term') box.innerHTML=dTerm(d);
   if(t==='ev') box.innerHTML=`<div class="tbl">${evTable(d.events)}</div>`;
 }
 function dCmd(a){ rigCmd(S.rid,a).then(()=>setTimeout(()=>loadDetail(false),800)).catch(()=>{}); }
 function dShutdown(){
+  if(isWindowsRig(S.det)){
+    openModal('Windows 关机', '<p>确认关闭这台 Windows 矿机？Windows Agent 不支持写入 RTC 开机闹钟；定时开机需要同一局域网内另一台在线矿机代发 WOL，并需网卡和 BIOS 支持。</p>',
+      async()=>{ await act('rig/'+encodeURIComponent(S.rid)+'/cmd',{action:'shutdown',args:{}}); closeModal(); }, '确认关机');
+    return;
+  }
   const nw=S.det.cfg&&S.det.cfg.next_wake;
   openModal('关机', `<div class="f"><label>关机后自动开机时间（写入主板 RTC 闹钟，可留空）</label><input type="datetime-local" id="wakeAt" value="${nw?toLocalInput(nw):''}">
     <div class="hint">${nw?'已按定时任务预填下一次开机时间。':'没有“定时开机”任务，留空则不会自动开机。'}需 BIOS 支持 RTC 唤醒（大部分主板默认支持）。</div></div>`,
@@ -755,9 +760,12 @@ async function fetchLog(){
     const lg=$('#lg'); lg.scrollTop=lg.scrollHeight;
   }catch(e){ pre.textContent=e.message; }
 }
-function dTerm(){
-  const quick=['nvidia-smi','free -m','df -h /','journalctl -u minerhub-agent -n 60 --no-pager','sensors','ip -4 addr','uptime'];
-  return `<div class="note">以 root 身份在矿机上执行命令（超时 120 秒）。请谨慎使用。</div>
+function isWindowsRig(d){ return d&&((d.info||{}).platform==='windows'||/^Windows/i.test((d.info||{}).os||'')); }
+function dTerm(d){
+  const win=isWindowsRig(d);
+  if(win&&(d.info.capabilities||{}).shell===false) return '<div class="note">这台矿机已在本地配置中关闭远程 PowerShell。</div>';
+  const quick=win?['nvidia-smi','Get-Service MinerHubXAgent','Get-PSDrive -PSProvider FileSystem','Get-NetIPAddress -AddressFamily IPv4',"Get-Content 'C:\\ProgramData\\MinerHubX\\logs\\agent.log' -Tail 60"]:['nvidia-smi','free -m','df -h /','journalctl -u minerhub-agent -n 60 --no-pager','sensors','ip -4 addr','uptime'];
+  return `<div class="note">${win?'通过 Windows PowerShell 以 Agent 服务账号执行命令（默认 LocalSystem）':'以 root 身份在矿机上执行命令'}（超时 120 秒）。请谨慎使用。</div>
   <div class="toolbar"><input id="tcmd" class="mono" placeholder="例如：nvidia-smi" style="flex:1;min-width:220px"><button class="btn primary" onclick="runShell()">执行</button></div>
   <div class="toolbar">${quick.map(q=>`<button class="btn sm mono" onclick="$('#tcmd').value=this.textContent;runShell()">${esc(q)}</button>`).join('')}</div><div id="tout"></div>`;
 }
@@ -933,10 +941,15 @@ function removePasskey(id,name){
 function vSettings(){
   const s=S.st.settings, url=(s.public_url||location.origin).replace(/\/$/,'');
   const cmd=`curl -fsSL ${url}/dl/install-agent.sh | sudo bash -s -- ${url} ${s.farm_key}`;
+  const psQuote=v=>"'"+String(v).replace(/'/g,"''")+"'";
+  const winCmd=`.\\install.ps1 -Server ${psQuote(url)} -FarmKey ${psQuote(s.farm_key)} -Rig 'win-rig-01'`;
   const inp=(k,l,h,t)=>`<div class="f"><label>${l}</label><input id="g_${k}" type="${t||'text'}" value="${esc(s[k])}">${h?`<div class="hint">${h}</div>`:''}</div>`;
   return `<div class="grid2">
    <div class="card" style="grid-column:1/-1"><h2>添加矿机</h2><p class="muted">在每台 Ubuntu 矿机上用 root 执行下面这一行（自动装 SRBMiner + Agent + 开机自启）。末尾可再加一个矿机名，不加则用主机名。</p>
      <div class="preview" id="icmd">${esc(cmd)}</div>
+     <h3 style="margin-top:18px">Windows 矿机</h3><p class="muted">下载并解压 Windows x64 安装包，在管理员 PowerShell 中执行下面的命令。Agent 作为 Windows 服务运行；请另行安装 Windows 版矿工及其 DLL，然后分配飞行表。</p>
+     ${s.windows_agent_available?'<p><a class="btn" href="/dl/windows-agent.zip">下载 Windows x64 Agent</a> <a href="/dl/windows-agent.zip.sha256">SHA-256</a></p>':'<p class="muted">服务器尚未上传 Windows 安装包，请从项目的 Windows agent 构建产物获取。</p>'}
+     <div class="preview">${esc(winCmd)}</div>
      <div class="toolbar" style="margin-top:10px"><button class="btn primary" onclick="copyCmd()">复制命令</button><button class="btn danger" onclick="rotateKey()">更换 Farm Key</button><span class="muted" style="font-size:12px">更换后所有矿机需重新执行安装命令</span></div></div>
    <div class="card"><h2 style="margin-bottom:12px">基础</h2>
      ${inp('tz','时区（定时任务按此时区执行）','例如 Asia/Shanghai、America/New_York')}

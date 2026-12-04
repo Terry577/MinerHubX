@@ -40,10 +40,11 @@ Run the dashboard on your Linux host or VPS. Agents connect from the rigs; manag
 |---|---|
 | Dashboard | Ubuntu/Debian with systemd and Python 3.10+; the installer creates an isolated Python environment |
 | Rig agent | Intended for native Ubuntu 22.04/24.04, x86_64 and NVIDIA GPUs with a working `nvidia-smi` |
+| Windows agent | Windows 10/11 x64 or Server 2016+; standalone EXE and Windows service; requires NVIDIA drivers and Windows miner binaries |
 | MinerHubX OS | Buildable Ubuntu Server 24.04 rig image with Legacy BIOS/UEFI support |
 | Wallet backend | Official Oyster v1.5.8, verified against a pinned SHA-256; automatic download supports Linux amd64/arm64 |
 
-There is currently no native Windows agent; WSL is not a fully supported rig environment. Overclocking, fan control, RTC and WOL also depend on the GPU, driver, motherboard and network.
+The [native Windows agent guide](windows-agent/README.md) covers installation, builds and compatibility. It connects to the same backend without WSL, Python or .NET. Windows scheduled power-on requires WOL; Linux RTC wake is unsupported. WSL is not a fully supported rig environment. Overclocking, fan control, RTC and WOL also depend on the GPU, driver, motherboard and network.
 
 Power charts show the **sum of GPU power readings**, excluding the motherboard, CPU and PSU losses. They are not wall-power measurements. History is sampled each minute and retained for seven days; missing reports appear as gaps.
 

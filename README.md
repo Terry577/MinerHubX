@@ -40,10 +40,11 @@
 |---|---|
 | 面板 | 使用 systemd 的 Ubuntu / Debian，Python 3.10+；安装脚本配置独立虚拟环境和依赖 |
 | 矿机 Agent | 面向原生 Ubuntu 22.04 / 24.04、x86_64、NVIDIA 显卡；需可正常运行 `nvidia-smi` |
+| Windows Agent | Windows 10 / 11 x64、Windows Server 2016+；独立 EXE 与 Windows 服务，需 NVIDIA 驱动和 Windows 版矿工 |
 | MinerHubX OS | 基于 Ubuntu Server 24.04 的可构建矿机镜像，支持 Legacy BIOS / UEFI |
 | 钱包后端 | 官方 Oyster v1.5.8，安装时校验固定 SHA-256；自动下载支持 Linux amd64 / arm64 |
 
-当前没有 Windows 原生 Agent；WSL 未作为完整支持的矿机环境。超频、风扇控制、RTC / WOL 等功能还取决于显卡、驱动、主板和网络条件。
+Windows 原生 Agent 的安装、构建和兼容范围见 [Windows Agent 文档](windows-agent/README.md)。Windows 定时开机依赖 WOL，不支持 Linux RTC 闹钟；WSL 未作为完整支持的矿机环境。超频、风扇控制、RTC / WOL 等功能还取决于显卡、驱动、主板和网络条件。
 
 功耗曲线显示**显卡功耗之和**，不包含主板、CPU 和电源损耗，不代表插座测得的整机功耗。历史记录每分钟采样，保留 7 天；无上报数据时显示断点。
 
@@ -97,6 +98,16 @@ curl -fsSL https://miner.example.com/dl/install-agent.sh | sudo bash -s -- https
 这里使用**不带安全入口后缀**的面板地址。末尾矿机名可省略，默认使用主机名；多台矿机请使用不同名称。
 
 脚本会安装依赖、下载 SRBMiner-MULTI、配置 Agent 和 systemd 自启，同时禁止 Linux 休眠并开启 sysrq。Agent 默认每 10 秒上报一次数据，不要求矿机拥有公网 IP 或开放入站端口。
+
+### 已有 Windows 矿机
+
+使用 [原生 Windows Agent](windows-agent/README.md)，解压安装包后在管理员 PowerShell 执行：
+
+```powershell
+.\install.ps1 -Server 'https://miner.example.com' -FarmKey 'YOUR_FARM_KEY' -Rig 'win-rig-01'
+```
+
+Agent 为独立 EXE，支持 Windows 服务和同一后台的飞行表、监控及远程 PowerShell。需安装 NVIDIA 驱动以及 Windows 版矿工。构建安装包并上传服务器后，【设置】提供下载入口；详细路径、升级和限制见上述文档。
 
 ### 使用 MinerHubX OS
 
