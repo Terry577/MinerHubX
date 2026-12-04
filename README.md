@@ -2,7 +2,7 @@
 
 自托管的 NVIDIA 矿机管理面板，集成矿场监控、远程运维和 PRL 临时钱包。
 
-**当前版本：1.2.0** · [English](README_EN.md) · [MIT License](LICENSE)
+**当前版本：1.3.0** · [English](README_EN.md) · [MIT License](LICENSE)
 
 面板部署在自己的 Linux 主机或 VPS 上，矿机通过 Agent 主动连接。浏览器和手机均可管理，支持浅色、深色模式；无需 Docker 或独立数据库服务。
 

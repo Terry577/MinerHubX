@@ -15,7 +15,7 @@ import (
 	"sync"
 )
 
-const version = "1.2.0-windows.1"
+const version = "1.3.0"
 
 type Config struct {
 	Server      string `json:"server"`

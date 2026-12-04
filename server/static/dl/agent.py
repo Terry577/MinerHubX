@@ -16,7 +16,7 @@ MinerHubX Agent —— 运行在每台 Ubuntu 矿机上（root，systemd 托管�
 import json, os, re, shlex, signal, socket, subprocess, sys, threading, time
 import urllib.parse, urllib.request
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 BASE = "/opt/minerhub"
 CONF_PATH = os.environ.get("MINERHUB_CONF", BASE + "/agent.json")
 STATE_PATH = os.environ.get("MINERHUB_STATE", BASE + "/state.json")

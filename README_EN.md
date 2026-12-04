@@ -2,7 +2,7 @@
 
 A self-hosted NVIDIA mining-farm dashboard with rig management and a temporary PRL wallet.
 
-**Current version: 1.2.0** · [中文](README.md) · [MIT License](LICENSE)
+**Current version: 1.3.0** · [中文](README.md) · [MIT License](LICENSE)
 
 Run the dashboard on your Linux host or VPS. Agents connect from the rigs; manage them from a desktop or phone, with light and dark themes. No Docker or separate database server is required.
 
