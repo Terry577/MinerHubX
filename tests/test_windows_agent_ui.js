@@ -6,6 +6,7 @@ const html = fs.readFileSync('server/static/index.html', 'utf8');
 for (const [, code] of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) new vm.Script(code);
 let modal;
 const sandbox = {
+  tr:(key,values=[])=>key.replace(/\{(\d+)\}/g,(m,i)=>i<values.length?String(values[i]):m), UI_LOCALE:"zh-CN", uiMessage:value=>value,
   esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
   S: {det: {info: {platform: 'windows'}, cfg: {next_wake: 0}}},
   openModal: (...args) => { modal = args; },

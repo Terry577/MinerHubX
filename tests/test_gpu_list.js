@@ -16,7 +16,8 @@ const state = {flights:[{id:7, algorithm:'other'}], rigs:[
   rig('empty', [], {stats:{}}),
 ]};
 const elements = Object.fromEntries(['gpuResults','gpuAlgorithm','gpuSort','gpuDirection','gpuSummary','gpuSearch','gpuStatus'].map(id=>['#'+id,{dataset:{},innerHTML:'',value:'',textContent:''}]));
-const sandbox = {S:{st:state, tab:'gpus'}, $:s=>elements[s], STATE_TXT:{off:'离线',stopped:'已停止',hot:'超温停机',mining:'挖矿中',zero:'启动中/零算力'},
+const sandbox = {
+  tr:(key,values=[])=>key.replace(/\{(\d+)\}/g,(m,i)=>i<values.length?String(values[i]):m), UI_LOCALE:"zh-CN", uiMessage:value=>value,S:{st:state, tab:'gpus'}, $:s=>elements[s], STATE_TXT:{off:'离线',stopped:'已停止',hot:'超温停机',mining:'挖矿中',zero:'启动中/零算力'},
   esc:s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
   controls, console};
 vm.createContext(sandbox);

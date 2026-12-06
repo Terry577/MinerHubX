@@ -1,11 +1,13 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>MinerHubX 矿场</title>
+<title data-i18n="MinerHubX 矿场">MinerHubX Farm</title>
 <link rel="stylesheet" href="gpus.css">
+<script src="locales.js"></script>
+<script src="i18n.js"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7-12-7V9z' fill='%23f5b301'/%3E%3C/svg%3E">
 <script>
 (() => {
@@ -60,7 +62,9 @@ textarea{font-family:var(--mono);font-size:12.5px}
 /* header */
 header{position:sticky;top:0;z-index:20;background:var(--header);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .header-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
-.login-theme{display:flex;justify-content:center;margin-top:14px}
+.login-theme{display:flex;justify-content:center;gap:8px;margin-top:14px}
+.language-select{width:auto;max-width:112px;min-width:0;font-size:12px;cursor:pointer}
+
 .challenge-row{display:flex;gap:8px;align-items:center}
 .challenge-row input{min-width:0;flex:1}
 .challenge-row button{padding:0;flex:none;background:#f2f6fa;overflow:hidden}
@@ -227,7 +231,7 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
   .chips::-webkit-scrollbar{display:none}.chip{flex:none;padding:5px 9px;font-size:12px}
   nav{padding:0 8px;gap:0;-webkit-overflow-scrolling:touch}nav a{padding:12px 11px;min-height:46px}
   main{padding:14px 12px 40px;min-width:0}
-  .btn,.btn.sm{min-height:44px;padding:8px 10px;font-size:13px;touch-action:manipulation}
+  .btn,.btn.sm{min-height:44px;max-width:100%;padding:8px 10px;font-size:13px;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation}
   input,select,textarea{font-size:16px;min-height:44px}
   input[type=checkbox]{min-height:0;width:20px;height:20px;flex:none}
   .toolbar{gap:8px}.toolbar h2{font-size:15px}
@@ -257,24 +261,35 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
   #login .box{padding:24px 20px}.empty{padding:35px 16px}
 }
 @media(max-width:360px){.hwrap .logo small{display:none}.header-actions{gap:4px}.header-actions .btn.sm{padding:6px 7px}.kpi b{font-size:13px}}
+@media(max-width:700px){
+  .hwrap{grid-template-columns:minmax(112px,1fr) 90px 64px;gap:8px}
+  .hwrap>.logo{font-size:14px;gap:5px}.hwrap>.logo small{display:none}
+  .hwrap>.header-actions{display:contents}
+  .hwrap .header-actions .btn.sm{padding:6px 8px;font-size:12px}
+  .header-actions [data-theme-toggle]{grid-column:2;grid-row:1}
+  .header-actions #logout{grid-column:3;grid-row:1}
+  .header-actions .language-select{grid-column:1;grid-row:2;width:112px;max-width:100%;font-size:13px;padding:6px;min-height:44px}
+  .hwrap>.chips{grid-column:2/-1;grid-row:2;max-width:100%;align-self:center}
+  .days{flex-wrap:wrap}
+}
 </style>
 </head>
 <body>
 
 <div id="login"><div class="box">
   <div class="logo"><svg viewBox="0 0 32 32"><path d="M16 2l12 7v14l-12 7-12-7V9z" fill="#f5b301"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="#0a0e13"/></svg>MinerHubX</div>
-  <div class="f"><label for="lpw">管理员密码</label><input type="password" id="lpw" autocomplete="current-password" maxlength="128" autofocus></div>
-  <div class="f" id="loginCaptcha" hidden><label for="lcode">验证码</label><div class="challenge-row">
-    <input id="lcode" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="5 位数字">
-    <button class="btn" type="button" id="captchaRefresh" aria-label="换一张验证码" title="点击换一张"><img id="captchaImage" alt="五位数字验证码"></button>
+  <div class="f"><label for="lpw"><span data-i18n="管理员密码">Admin password</span></label><input type="password" id="lpw" autocomplete="current-password" maxlength="128" autofocus></div>
+  <div class="f" id="loginCaptcha" hidden><label for="lcode"><span data-i18n="验证码">CAPTCHA</span></label><div class="challenge-row">
+    <input id="lcode" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="5 digits" data-i18n-placeholder="5 位数字">
+    <button class="btn" type="button" id="captchaRefresh" aria-label="Refresh CAPTCHA" title="Click for a new code" data-i18n-aria-label="换一张验证码" data-i18n-title="点击换一张"><img id="captchaImage" alt="Five-digit CAPTCHA" data-i18n-alt="五位数字验证码"></button>
   </div></div>
-  <label class="remember-login"><input type="checkbox" id="lremember" checked>保持登录 30 天（仅在自己的设备勾选）</label>
+  <label class="remember-login"><input type="checkbox" id="lremember" checked><span data-i18n="保持登录 30 天（仅在自己的设备勾选）">Keep me signed in for 30 days (personal devices only)</span></label>
   <div class="login-hint" id="loginHint" role="status" aria-live="polite"></div>
-  <button class="btn primary" style="width:100%" id="lbtn">登录</button>
-  <button class="btn" style="width:100%;margin-top:8px" id="passkeyLogin" type="button" disabled>使用 Passkey 登录</button>
+  <button class="btn primary" style="width:100%" id="lbtn"><span data-i18n="登录">Sign in</span></button>
+  <button class="btn" style="width:100%;margin-top:8px" id="passkeyLogin" type="button" disabled><span data-i18n="使用 Passkey 登录">Sign in with Passkey</span></button>
   <div class="login-hint" id="passkeyLoginHint" role="status"></div>
-  <div class="muted" style="font-size:12px;margin-top:12px;text-align:center">忘记密码：在面板服务器执行 server.py passwd 新密码</div>
-  <div class="login-theme"><button class="btn sm" type="button" data-theme-toggle>切换主题</button></div>
+  <div class="muted" style="font-size:12px;margin-top:12px;text-align:center"><span data-i18n="忘记密码：在面板服务器执行 server.py passwd 新密码">Forgot your password? On the dashboard server, run: server.py passwd NEW_PASSWORD</span></div>
+  <div class="login-theme"><select class="language-select" data-language-picker aria-label="Language"><option value="en">English</option><option value="zh">中文</option><option value="ru">Русский</option></select><button class="btn sm" type="button" data-theme-toggle><span data-i18n="切换主题">Switch theme</span></button></div>
 </div></div>
 
 <header>
@@ -282,11 +297,11 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
     <div class="logo"><svg viewBox="0 0 32 32"><path d="M16 2l12 7v14l-12 7-12-7V9z" fill="#f5b301"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="#0a0e13"/></svg>MinerHubX <small id="ver"></small></div>
     <div class="chips" id="chips"></div>
     <span class="muted" style="font-size:12px" id="clock"></span>
-    <div class="header-actions"><button class="btn sm" type="button" data-theme-toggle>切换主题</button><button class="btn sm" id="logout">退出</button></div>
+    <div class="header-actions"><select class="language-select" data-language-picker aria-label="Language"><option value="en">English</option><option value="zh">中文</option><option value="ru">Русский</option></select><button class="btn sm" type="button" data-theme-toggle><span data-i18n="切换主题">Switch theme</span></button><button class="btn sm" id="logout"><span data-i18n="退出">Sign out</span></button></div>
   </div>
   <nav id="nav">
-    <a data-tab="rigs" class="on">矿机</a><a data-tab="gpus">GPU 列表</a><a data-tab="flights">飞行表</a><a data-tab="ocs">超频</a>
-    <a data-tab="schedules">定时任务</a><a data-tab="events">事件</a><a data-tab="wallet">PRL 钱包</a><a data-tab="settings">设置</a>
+    <a data-tab="rigs" class="on"><span data-i18n="矿机">Rigs</span></a><a data-tab="gpus"><span data-i18n="GPU 列表">GPU list</span></a><a data-tab="flights"><span data-i18n="飞行表">Flight sheets</span></a><a data-tab="ocs"><span data-i18n="超频">Overclocking</span></a>
+    <a data-tab="schedules"><span data-i18n="定时任务">Schedules</span></a><a data-tab="events"><span data-i18n="事件">Events</span></a><a data-tab="wallet"><span data-i18n="PRL 钱包">PRL wallet</span></a><a data-tab="settings"><span data-i18n="设置">Settings</span></a>
   </nav>
 </header>
 <main id="main"></main>
@@ -295,15 +310,15 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
 <aside class="drawer" id="drawer">
   <div class="dhead" id="dhead"></div>
   <div class="subtabs" id="dtabs">
-    <a data-d="ov" class="on">概况</a><a data-d="cfg">配置</a><a data-d="chart">曲线</a>
-    <a data-d="log">矿工日志</a><a data-d="term">终端</a><a data-d="ev">事件</a>
+    <a data-d="ov" class="on"><span data-i18n="概况">Overview</span></a><a data-d="cfg"><span data-i18n="配置">Configuration</span></a><a data-d="chart"><span data-i18n="曲线">Charts</span></a>
+    <a data-d="log"><span data-i18n="矿工日志">Miner log</span></a><a data-d="term"><span data-i18n="终端">Terminal</span></a><a data-d="ev"><span data-i18n="事件">Events</span></a>
   </div>
   <div class="dbody" id="dbody"></div>
 </aside>
 
 <div class="modal" id="modal"><div class="mbox">
   <h3 id="mtitle"></h3><div class="mbody" id="mbody"></div>
-  <div class="mfoot"><button class="btn" id="mcancel">取消</button><button class="btn primary" id="mok">保存</button></div>
+  <div class="mfoot"><button class="btn" id="mcancel"><span data-i18n="取消">Cancel</span></button><button class="btn primary" id="mok"><span data-i18n="保存">Save</span></button></div>
 </div></div>
 <div id="toast"></div>
 
@@ -315,16 +330,16 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BASE = location.pathname.replace(/[^\/]*$/, '');   // 安全入口：/后缀/ 或 /
-const S = {st:null, tab:'rigs', sel:new Set(), gpuOpen:new Set(), rid:null, dtab:'ov', det:null, hours:24, cfgDirty:false,
+const S = {st:null, tab:restoreLanguageTab(), sel:new Set(), gpuOpen:new Set(), rid:null, dtab:'ov', det:null, hours:24, cfgDirty:false,
   farmHours:24, farmAlgo:'', farm:null, farmError:'', farmLoaded:0, farmRequest:0, farmLoading:false};
-const ACT = {start_miner:'启动挖矿',stop_miner:'停止挖矿',restart_miner:'重启矿工',reboot:'重启系统',shutdown:'关机',wol:'网络唤醒',poweron:'定时开机'};
-const DAYN = ['','一','二','三','四','五','六','日'];
+const ACT = {start_miner:tr("启动挖矿"),stop_miner:tr("停止挖矿"),restart_miner:tr("重启矿工"),reboot:tr("重启系统"),shutdown:tr("关机"),wol:tr("网络唤醒"),poweron:tr("定时开机")};
+const DAYN = ['',tr("一"),tr("二"),tr("三"),tr("四"),tr("五"),tr("六"),tr("日")];
 
 function syncThemeButtons(){
   const dark=document.documentElement.dataset.theme==='dark';
   $$('[data-theme-toggle]').forEach(button=>{
-    button.textContent=dark?'☀ 浅色':'☾ 深色';
-    button.setAttribute('aria-label',dark?'切换到浅色模式':'切换到深色模式');
+    button.textContent=dark?tr("☀ 浅色"):tr("☾ 深色");
+    button.setAttribute('aria-label',dark?tr("切换到浅色模式"):tr("切换到深色模式"));
     button.title=button.getAttribute('aria-label');
   });
 }
@@ -339,23 +354,24 @@ syncThemeButtons();
 function toast(msg, type){ const d=document.createElement('div'); d.className='tm '+(type||''); d.textContent=msg; $('#toast').appendChild(d); setTimeout(()=>d.remove(), type==='err'?5000:2600); }
 async function api(path, body){
   const opt = body===undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json','X-MinerHubX-Request':'1'}, body:JSON.stringify(body)};
+  opt.headers={...opt.headers,'Accept-Language':UI_LOCALE};
   const r = await fetch(BASE+'api/'+path, opt);
-  if (r.status===401){ showLogin(); throw new Error('请先登录'); }
-  const j = await r.json();
-  if (j.ok===false){ const error=new Error(j.error || '操作失败'); error.retryAfter=j.retry_after||0; throw error; }
+  if (r.status===401){ showLogin(); throw new Error(tr("请先登录")); }
+  const j = localizeApiResponse(await r.json(),path);
+  if (j.ok===false){ const error=new Error(j.error || tr("操作失败")); error.retryAfter=j.retry_after||0; throw error; }
   return j;
 }
-async function act(path, body, okMsg){ try{ const j=await api(path, body); if(okMsg!==false) toast(j.msg||okMsg||'已完成','okk'); return j; }catch(e){ toast(e.message,'err'); throw e; } }
+async function act(path, body, okMsg){ try{ const j=await api(path, body); if(okMsg!==false) toast(j.msg||okMsg||tr("已完成"),'okk'); return j; }catch(e){ toast(e.message,'err'); throw e; } }
 
 function fmtHs(v){ if(v==null||isNaN(v)) return '—'; const u=['H/s','KH/s','MH/s','GH/s','TH/s','PH/s']; let i=0; v=+v; while(Math.abs(v)>=1000&&i<u.length-1){v/=1000;i++} return (v>=100?v.toFixed(1):v.toFixed(2))+' '+u[i]; }
-function fmtDur(s){ s=Math.floor(s||0); if(s<=0) return '—'; const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60); return d?`${d}天${h}时`:h?`${h}时${m}分`:`${m}分`; }
-function ago(ts){ if(!ts) return '从未'; const s=Math.floor(Date.now()/1000-ts); return s<60?s+'秒前':s<3600?Math.floor(s/60)+'分钟前':s<86400?Math.floor(s/3600)+'小时前':Math.floor(s/86400)+'天前'; }
-function tm(ts){ const d=new Date(ts*1000); return d.toLocaleString('zh-CN',{hour12:false}); }
+function fmtDur(s){ s=Math.floor(s||0); if(s<=0) return '—'; const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60); return d?tr("{0}天{1}时", [d, h]):h?tr("{0}时{1}分", [h, m]):tr("{0}分", [m]); }
+function ago(ts){ if(!ts) return tr("从未"); const s=Math.max(0,Math.floor(Date.now()/1000-ts)); return s<60?tr("{0}秒前",[s]):s<3600?tr("{0}分钟前",[Math.floor(s/60)]):s<86400?tr("{0}小时前",[Math.floor(s/3600)]):tr("{0}天前",[Math.floor(s/86400)]); }
+function tm(ts){ const d=new Date(ts*1000); return d.toLocaleString(UI_LOCALE,{hour12:false}); }
 function tcls(t){ return t==null?'':t>=80?'bad':t>=70?'warn':'ok'; }
 function n0(v,suf=''){ return v==null||isNaN(v)?'—':Math.round(v)+suf; }
 const fname = id => (S.st.flights.find(f=>f.id==id)||{}).name;
 const oname = id => (S.st.ocs.find(f=>f.id==id)||{}).name;
-const rname = id => id==='*'?'全部矿机':((S.st.rigs.find(r=>r.id===id)||{}).name||id);
+const rname = id => id==='*'?tr("全部矿机"):((S.st.rigs.find(r=>r.id===id)||{}).name||id);
 
 function rigSum(r){
   const st=r.stats||{}, m=st.miner||{}, g=st.gpus||[];
@@ -363,30 +379,30 @@ function rigSum(r){
   return {m, g, hs:m.hs_total||0, power:g.reduce((a,x)=>a+(x.power||0),0), tmax:temps.length?Math.max(...temps):null,
     state: !r.online?'off': st.temp_hold?'hot': m.running?((m.hs_total||0)>0?'mining':'zero'):'stopped'};
 }
-const STATE_TXT={off:'离线',hot:'超温停机',mining:'挖矿中',zero:'启动中/零算力',stopped:'已停止'};
+const STATE_TXT={off:tr("离线"),hot:tr("超温停机"),mining:tr("挖矿中"),zero:tr("启动中/零算力"),stopped:tr("已停止")};
 
 /* ---------------------------------------------------------- login */
 let loginBusy=false, passkeyLoginBusy=false, passkeyLoginReady=false, captchaLoading=false, loginCaptchaId='', loginCaptchaRequired=false, challengeRequest=0;
 function syncLoginButton(){
   $('#lbtn').disabled=loginBusy||passkeyLoginBusy||captchaLoading||(loginCaptchaRequired&&!loginCaptchaId);
-  $('#lbtn').textContent=loginBusy?'登录中…':'登录';
+  $('#lbtn').textContent=loginBusy?tr("登录中…"):tr("登录");
   $('#captchaRefresh').disabled=loginBusy||passkeyLoginBusy||captchaLoading;
   $('#passkeyLogin').disabled=loginBusy||passkeyLoginBusy||!passkeyLoginReady;
-  $('#passkeyLogin').textContent=passkeyLoginBusy?'等待设备验证…':'使用 Passkey 登录';
+  $('#passkeyLogin').textContent=passkeyLoginBusy?tr("等待设备验证…"):tr("使用 Passkey 登录");
 }
 function supportsPasskeys(){ return window.isSecureContext&&!!window.PublicKeyCredential&&!!navigator.credentials; }
 function passkeyReason(status){
-  if(!supportsPasskeys()) return 'Passkey 需要支持的浏览器和 HTTPS 域名。';
-  if(!status.available) return status.reason||'Passkey 暂不可用';
-  if(status.origin!==location.origin) return '请通过 '+status.origin+' 使用 Passkey。';
+  if(!supportsPasskeys()) return tr("Passkey 需要支持的浏览器和 HTTPS 域名。");
+  if(!status.available) return status.reason||tr("Passkey 暂不可用");
+  if(status.origin!==location.origin) return tr("请通过 ")+status.origin+tr(" 使用 Passkey。");
   return '';
 }
 async function loadPasskeyLogin(){
   try{
     const status=await api('passkey/status'), reason=passkeyReason(status);
     passkeyLoginReady=!reason&&status.enabled;
-    $('#passkeyLoginHint').textContent=reason||(!status.enabled?'首次使用请先用密码登录，在设置中绑定 Passkey。':'通过指纹、面容、设备 PIN 或安全密钥登录。');
-  }catch(e){ passkeyLoginReady=false; $('#passkeyLoginHint').textContent='Passkey 状态暂时不可用，可使用密码登录。'; }
+    $('#passkeyLoginHint').textContent=reason||(!status.enabled?tr("首次使用请先用密码登录，在设置中绑定 Passkey。"):tr("通过指纹、面容、设备 PIN 或安全密钥登录。"));
+  }catch(e){ passkeyLoginReady=false; $('#passkeyLoginHint').textContent=tr("Passkey 状态暂时不可用，可使用密码登录。"); }
   syncLoginButton();
 }
 function passkeyBytes(value){
@@ -404,7 +420,7 @@ function passkeyOptions(options, create){
   return value;
 }
 function passkeyResponse(credential){
-  if(!credential) throw new Error('未完成设备验证');
+  if(!credential) throw new Error(tr("未完成设备验证"));
   const response={clientDataJSON:passkeyBase64(credential.response.clientDataJSON)};
   for(const key of ['attestationObject','authenticatorData','signature','userHandle']){
     const value=credential.response[key];
@@ -415,10 +431,10 @@ function passkeyResponse(credential){
     clientExtensionResults:credential.getClientExtensionResults(),authenticatorAttachment:credential.authenticatorAttachment};
 }
 function passkeyError(error){
-  if(error.name==='NotAllowedError'||error.name==='AbortError') return '设备验证已取消或超时，可重试或使用密码登录。';
-  if(error.name==='InvalidStateError') return '此设备的 Passkey 可能已绑定。';
-  if(error.name==='SecurityError') return '域名或安全连接不匹配，请通过设置中的 HTTPS 地址访问。';
-  return error.message||'Passkey 操作失败';
+  if(error.name==='NotAllowedError'||error.name==='AbortError') return tr("设备验证已取消或超时，可重试或使用密码登录。");
+  if(error.name==='InvalidStateError') return tr("此设备的 Passkey 可能已绑定。");
+  if(error.name==='SecurityError') return tr("域名或安全连接不匹配，请通过设置中的 HTTPS 地址访问。");
+  return error.message||tr("Passkey 操作失败");
 }
 function finishLogin(){
   $('#login').classList.remove('on'); $('#lpw').value=''; $('#lcode').value='';
@@ -439,15 +455,15 @@ async function refreshLoginChallenge(){
   const request=++challengeRequest;
   captchaLoading=true; loginCaptchaId=''; $('#lcode').value=''; syncLoginButton();
   try{
-    const response=await fetch(BASE+'api/login/challenge');
-    const data=await response.json();
+    const response=await fetch(BASE+'api/login/challenge',{headers:{'Accept-Language':UI_LOCALE}});
+    const data=localizeApiResponse(await response.json(),'login/challenge');
     if(request!==challengeRequest) return;
-    if(!data.ok) throw new Error(data.error||'验证码加载失败');
+    if(!data.ok) throw new Error(data.error||tr("验证码加载失败"));
     loginCaptchaRequired=data.required===true;
     $('#loginCaptcha').hidden=!loginCaptchaRequired;
     if(loginCaptchaRequired){
       loginCaptchaId=data.id; $('#captchaImage').src=data.image;
-      $('#loginHint').textContent='请填写验证码，点击图片可换一张。';
+      $('#loginHint').textContent=tr("请填写验证码，点击图片可换一张。");
     }else{
       $('#captchaImage').removeAttribute('src'); $('#loginHint').textContent='';
     }
@@ -463,8 +479,8 @@ function showLogin(){
 }
 async function doLogin(){
   if(loginBusy||passkeyLoginBusy||captchaLoading) return;
-  if(!$('#lpw').value) return toast('请填写管理员密码','err');
-  if(loginCaptchaRequired&&(!loginCaptchaId||!/^\d{5}$/.test($('#lcode').value))) return toast('请填写 5 位数字验证码','err');
+  if(!$('#lpw').value) return toast(tr("请填写管理员密码"),'err');
+  if(loginCaptchaRequired&&(!loginCaptchaId||!/^\d{5}$/.test($('#lcode').value))) return toast(tr("请填写 5 位数字验证码"),'err');
   loginBusy=true; syncLoginButton();
   try{
     await api('login',{password:$('#lpw').value,remember:$('#lremember').checked,captcha_id:loginCaptchaId,captcha:$('#lcode').value});
@@ -494,18 +510,19 @@ function renderHeader(){
   const st=S.st; $('#ver').textContent='v'+st.version;
   const on=st.rigs.filter(r=>r.online).length; let gpus=0, pw=0; const algo={};
   st.rigs.forEach(r=>{ if(!r.online) return; const s=rigSum(r); gpus+=s.g.length; pw+=s.power; if(s.m.algo) algo[s.m.algo]=(algo[s.m.algo]||0)+s.hs; });
-  $('#chips').innerHTML = `<span class="chip">在线<b>${on}/${st.rigs.length}</b></span><span class="chip">GPU<b>${gpus}</b></span><span class="chip">功耗<b>${(pw/1000).toFixed(2)} kW</b></span>`
+  $('#chips').innerHTML = `<span class="chip">${tr("在线")}<b>${on}/${st.rigs.length}</b></span><span class="chip">GPU<b>${gpus}</b></span><span class="chip">${tr("功耗")}<b>${(pw/1000).toFixed(2)} kW</b></span>`
     + Object.entries(algo).map(([a,v])=>`<span class="chip hs">${esc(a)}<b>${fmtHs(v)}</b></span>`).join('');
   $('#clock').textContent = st.local_time;
 }
-$('#nav').onclick=e=>{ const a=e.target.closest('a'); if(!a) return; clearWalletSecret(); S.tab=a.dataset.tab; $$('#nav a').forEach(x=>x.classList.toggle('on',x===a)); renderTab(); if(S.tab==='events') loadEvents(); };
+$('#nav').onclick=e=>{ const a=e.target.closest('a'); if(!a) return; clearWalletSecret(); S.tab=a.dataset.tab; $$('#nav a').forEach(x=>x.classList.toggle('on',x===a)); renderTab(); };
 
 function renderTab(){
-  const f={rigs:vRigs,gpus:vGpuList,flights:vFlights,ocs:vOcs,schedules:vSched,events:()=>'<div id="evbox" class="tbl"><div class="empty">加载中…</div></div>',settings:vSettings,wallet:vWallet}[S.tab];
+  const f={rigs:vRigs,gpus:vGpuList,flights:vFlights,ocs:vOcs,schedules:vSched,events:()=>`<div id="evbox" class="tbl"><div class="empty">${tr("加载中…")}</div></div>`,settings:vSettings,wallet:vWallet}[S.tab];
   if (S.tab==='settings' && $('#main').contains(document.activeElement) && document.activeElement.tagName==='INPUT') return;
   $('#main').innerHTML=f();
   if (S.tab==='rigs') bindRigs();
   if (S.tab==='gpus') bindGpuList();
+  if (S.tab==='events') loadEvents();
   if (S.tab==='settings') loadPasskeySettings();
   if (S.tab==='wallet'){ bindWallet(); loadWallet(); }
 }
@@ -531,52 +548,51 @@ function setFarmHours(hours){
 function renderFarm(){ const box=$('#farmOverview'); if(box && S.tab==='rigs') box.innerHTML=vFarm(); }
 function vFarm(){
   const online=S.st.rigs.filter(r=>r.online), live={}; let power=0;
-  online.forEach(r=>{ const s=rigSum(r); power+=s.power; const a=s.m.algo||(s.hs?'未知算法':''); if(a) live[a]=(live[a]||0)+s.hs; });
+  online.forEach(r=>{ const s=rigSum(r); power+=s.power; const a=s.m.algo||(s.hs?tr("未知算法"):''); if(a) live[a]=(live[a]||0)+s.hs; });
   const algos=[...new Set([...(S.farm?.algorithms||[]),...Object.keys(live)])].sort();
   if(!algos.includes(S.farmAlgo)) S.farmAlgo=algos[0]||'';
   const algo=S.farmAlgo;
   const points=(S.farm?.history||[]).map(p=>({ts:p.ts, hs:p.hs==null?null:(p.hs[algo]||0), power:p.power}));
-  const empty=S.farmError?'曲线加载失败，请重试':S.farm?'所选时段暂无历史数据':'正在加载历史数据…';
+  const empty=S.farmError?tr("曲线加载失败，请重试"):S.farm?tr("所选时段暂无历史数据"):tr("正在加载历史数据…");
   const options={hours:S.farmHours,width:640,padding:88,gap:(S.farm?.step_seconds||60)*2,empty,hover:true};
-  const buttons=[6,24,72,168].map(h=>`<button class="btn sm ${S.farmHours===h?'primary':''}" onclick="setFarmHours(${h})">${h<48?h+' 小时':h/24+' 天'}</button>`).join('');
-  const select=algos.length>1?`<select aria-label="算力算法" onchange="S.farmAlgo=this.value;renderFarm()">${algos.map(a=>`<option value="${esc(a)}" ${a===algo?'selected':''}>${esc(a)}</option>`).join('')}</select>`:'';
-  return `<section class="farm-section" aria-label="矿场历史曲线">
-    <div class="toolbar farm-toolbar"><h2>矿场趋势</h2>${select}<span class="sp"></span><div class="farm-ranges">${buttons}</div></div>
+  const buttons=[6,24,72,168].map(h=>`<button class="btn sm ${S.farmHours===h?'primary':''}" onclick="setFarmHours(${h})">${h<48?h+tr(" 小时"):h/24+tr(" 天")}</button>`).join('');
+  const select=algos.length>1?`<select aria-label="${esc(tr("算力算法"))}" onchange="S.farmAlgo=this.value;renderFarm()">${algos.map(a=>`<option value="${esc(a)}" ${a===algo?'selected':''}>${esc(a)}</option>`).join('')}</select>`:'';
+  return `<section class="farm-section" aria-label="${esc(tr("矿场历史曲线"))}">
+    <div class="toolbar farm-toolbar"><h2>${tr("矿场趋势")}</h2>${select}<span class="sp"></span><div class="farm-ranges">${buttons}</div></div>
     <div class="farm-charts">
-      <div class="card farm-card"><div class="farm-heading"><span class="farm-dot"></span>总算力${algo?' · '+esc(algo):''}</div>
+      <div class="card farm-card"><div class="farm-heading"><span class="farm-dot"></span>${tr("总算力{0}", [algo?' · '+esc(algo):''])}</div>
         <div class="farm-metric">${fmtHs(live[algo]||0)}</div>
         ${svgChart(points,'hs','var(--accent)',fmtHs,'',options)}</div>
-      <div class="card farm-card"><div class="farm-heading"><span class="farm-dot power"></span>总 GPU 功耗</div>
+      <div class="card farm-card"><div class="farm-heading"><span class="farm-dot power"></span>${tr("总 GPU 功耗")}</div>
         <div class="farm-metric power">${(power/1000).toFixed(2)} kW</div>
         ${svgChart(points,'power','var(--info)',v=>(v/1000).toFixed(2)+' kW','',options)}</div>
     </div>
-    <p class="farm-note">当前 ${online.length} / ${S.st.rigs.length} 台在线 · 历史每分钟采样，保留 7 天。功耗为所有显卡之和，不含主板、CPU 及电源损耗。${algos.length>1?'不同算法的算力分别查看。':''}
-      ${S.farmError?`<span class="warn">${esc(S.farmError)}</span> <button class="btn sm" onclick="loadFarmHistory(true)">重试</button>`:'无上报数据的时段显示断点。'}</p>
+    <p class="farm-note">${tr("当前 {0} / {1} 台在线 · 历史每分钟采样，保留 7 天。功耗为所有显卡之和，不含主板、CPU 及电源损耗。{2}\n      {3}", [online.length, S.st.rigs.length, algos.length>1?tr("不同算法的算力分别查看。"):'', S.farmError?`<span class="warn">${esc(S.farmError)}</span> <button class="btn sm" onclick="loadFarmHistory(true)">${tr("重试")}</button>`:tr("无上报数据的时段显示断点。")])}</p>
   </section>`;
 }
 function vRigs(){
   const rigs=S.st.rigs;
-  if(!rigs.length) return `<div id="farmOverview">${vFarm()}</div><div class="card empty"><h2>还没有矿机接入</h2><p>在每台 Ubuntu 矿机上执行【设置】页里的一键安装命令，矿机会自动出现在这里。</p><button class="btn primary" onclick="goTab('settings')">查看安装命令</button></div>`;
+  if(!rigs.length) return `<div id="farmOverview">${vFarm()}</div><div class="card empty"><h2>${tr("还没有矿机接入")}</h2><p>${tr("在每台 Ubuntu 矿机上执行【设置】页里的一键安装命令，矿机会自动出现在这里。")}</p><button class="btn primary" onclick="goTab('settings')">${tr("查看安装命令")}</button></div>`;
   S.sel.forEach(id=>{ if(!rigs.find(r=>r.id===id)) S.sel.delete(id); });
   const bulk=['start_miner','stop_miner','restart_miner','reboot','shutdown','wol'].map(a=>`<button class="btn sm ${a==='shutdown'||a==='reboot'?'danger':''}" data-bulk="${a}" ${S.sel.size?'':'disabled'}>${ACT[a]}</button>`).join('');
-  return `<div id="farmOverview">${vFarm()}</div><div class="toolbar rig-toolbar"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="selAll" ${S.sel.size&&S.sel.size===rigs.length?'checked':''}> 全选</label>
-    <span class="muted">${S.sel.size?'已选 '+S.sel.size+' 台':'勾选矿机可批量操作'}</span><span class="sp"></span><div class="bulk-actions ${S.sel.size?'':'idle'}">${bulk}</div></div>
+  return `<div id="farmOverview">${vFarm()}</div><div class="toolbar rig-toolbar"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="selAll" ${S.sel.size&&S.sel.size===rigs.length?'checked':''}> ${tr("全选")}</label>
+    <span class="muted">${S.sel.size?tr("已选 ")+S.sel.size+tr(" 台"):tr("勾选矿机可批量操作")}</span><span class="sp"></span><div class="bulk-actions ${S.sel.size?'':'idle'}">${bulk}</div></div>
     <div id="rigList">${rigs.map(rigCard).join('')}</div>`;
 }
 function rigCard(r){
   const s=rigSum(r), m=s.m;
-  const sub=[esc(r.ip), m.algo?`<span class="tag algo">${esc(m.algo)}</span>`:'', fname(r.flight_id)?`<span class="tag">✈ ${esc(fname(r.flight_id))}</span>`:'<span class="tag">未分配飞行表</span>', oname(r.oc_id)?`<span class="tag">⚙ ${esc(oname(r.oc_id))}</span>`:''].filter(Boolean).join(' ');
+  const sub=[esc(r.ip), m.algo?`<span class="tag algo">${esc(m.algo)}</span>`:'', fname(r.flight_id)?`<span class="tag">✈ ${esc(fname(r.flight_id))}</span>`:`<span class="tag">${tr("未分配飞行表")}</span>`, oname(r.oc_id)?`<span class="tag">⚙ ${esc(oname(r.oc_id))}</span>`:''].filter(Boolean).join(' ');
   const kp = r.online ? `<div class="kpis">
-     <div class="kpi"><label>总算力</label><b class="hs">${fmtHs(s.hs)}</b></div>
-     <div class="kpi"><label>功耗</label><b>${n0(s.power,' W')}</b></div>
-     <div class="kpi"><label>最高温</label><b class="${tcls(s.tmax)}">${n0(s.tmax,'°C')}</b></div>
-     <div class="kpi"><label>份额 A / R</label><b>${n0(m.accepted)} <span class="${m.rejected?'bad':'dim'}">/ ${n0(m.rejected)}</span></b></div>
-     <div class="kpi"><label>矿工运行</label><b>${fmtDur(m.uptime)}</b></div></div>`
-   : `<div class="kpis"><div class="kpi"><label>最后在线</label><b>${ago(r.last_seen)}</b></div></div>`;
+     <div class="kpi"><label>${tr("总算力")}</label><b class="hs">${fmtHs(s.hs)}</b></div>
+     <div class="kpi"><label>${tr("功耗")}</label><b>${n0(s.power,' W')}</b></div>
+     <div class="kpi"><label>${tr("最高温")}</label><b class="${tcls(s.tmax)}">${n0(s.tmax,'°C')}</b></div>
+     <div class="kpi"><label>${tr("份额 A / R")}</label><b>${n0(m.accepted)} <span class="${m.rejected?'bad':'dim'}">/ ${n0(m.rejected)}</span></b></div>
+     <div class="kpi"><label>${tr("矿工运行")}</label><b>${fmtDur(m.uptime)}</b></div></div>`
+   : `<div class="kpis"><div class="kpi"><label>${tr("最后在线")}</label><b>${ago(r.last_seen)}</b></div></div>`;
   const acts = r.online
-   ? (r.desired==='mining' ? `<button class="btn sm" data-a="stop_miner">■ 停止</button>` : `<button class="btn sm" data-a="start_miner">▶ 挖矿</button>`)
-     + `<button class="btn sm" data-a="restart_miner">↻ 矿工</button><button class="btn sm danger" data-a="reboot">⟲ 重启</button><button class="btn sm danger" data-a="shutdown">⏻ 关机</button>`
-   : `<button class="btn sm" data-a="wol">⚡ 唤醒</button>`;
+   ? (r.desired==='mining' ? `<button class="btn sm" data-a="stop_miner">${tr("■ 停止")}</button>` : `<button class="btn sm" data-a="start_miner">${tr("▶ 挖矿")}</button>`)
+     + `<button class="btn sm" data-a="restart_miner">${tr("↻ 矿工")}</button><button class="btn sm danger" data-a="reboot">${tr("⟲ 重启")}</button><button class="btn sm danger" data-a="shutdown">${tr("⏻ 关机")}</button>`
+   : `<button class="btn sm" data-a="wol">${tr("⚡ 唤醒")}</button>`;
   const gp = r.online && s.g.length ? `<div class="gpus">${s.g.map(g=>`<div class="gpu ${m.running&&!g.hs?'nohs':''}">
      <div class="t"><span>GPU${esc(g.i)}</span><span title="${esc(g.name)}">${esc(g.name)}</span></div>
      <div class="h">${m.running?fmtHs(g.hs):'—'}</div>
@@ -586,8 +602,8 @@ function rigCard(r){
     <div class="rig-head"><input type="checkbox" class="sel" ${S.sel.has(r.id)?'checked':''}>
       <span class="dot ${s.state}" title="${STATE_TXT[s.state]}"></span>
       <div class="rig-title" data-open><b>${esc(r.name)}</b> <span class="muted" style="font-size:12px">${STATE_TXT[s.state]}</span><small>${sub}</small></div>
-      ${kp}<div class="acts">${acts}<button class="btn sm" data-open>详情</button></div></div>
-    ${r.online&&s.g.length?`<button type="button" class="gpu-toggle" data-gpus aria-expanded="${S.gpuOpen.has(r.id)}"><span>${S.gpuOpen.has(r.id)?'收起':'展开'} ${s.g.length} 张显卡明细</span><span aria-hidden="true">${S.gpuOpen.has(r.id)?'⌃':'⌄'}</span></button><div class="gpu-panel ${S.gpuOpen.has(r.id)?'expanded':''}">${gp}</div>`:gp}</div>`;
+      ${kp}<div class="acts">${acts}<button class="btn sm" data-open>${tr("详情")}</button></div></div>
+    ${r.online&&s.g.length?`<button type="button" class="gpu-toggle" data-gpus aria-expanded="${S.gpuOpen.has(r.id)}"><span>${tr("{0} {1} 张显卡明细", [S.gpuOpen.has(r.id)?tr("收起"):tr("展开"), s.g.length])}</span><span aria-hidden="true">${S.gpuOpen.has(r.id)?'⌃':'⌄'}</span></button><div class="gpu-panel ${S.gpuOpen.has(r.id)?'expanded':''}">${gp}</div>`:gp}</div>`;
 }
 function bindRigs(){
   const sa=$('#selAll'); if(sa) sa.onchange=()=>{ S.sel = sa.checked?new Set(S.st.rigs.map(r=>r.id)):new Set(); renderTab(); };
@@ -602,7 +618,7 @@ function bindRigs(){
       expanded?S.gpuOpen.add(id):S.gpuOpen.delete(id);
       card.querySelector('.gpu-panel').classList.toggle('expanded',expanded);
       gpuButton.setAttribute('aria-expanded',String(expanded));
-      gpuButton.innerHTML=`<span>${expanded?'收起':'展开'} ${count} 张显卡明细</span><span aria-hidden="true">${expanded?'⌃':'⌄'}</span>`;
+      gpuButton.innerHTML=`<span>${tr("{0} {1} 张显卡明细", [expanded?tr("收起"):tr("展开"), count])}</span><span aria-hidden="true">${expanded?'⌃':'⌄'}</span>`;
       return;
     }
     if(e.target.closest('[data-open]')) return openRig(id);
@@ -611,21 +627,21 @@ function bindRigs(){
 }
 async function rigCmd(id, a, args){
   const r=S.st.rigs.find(x=>x.id===id);
-  if((a==='reboot'||a==='shutdown') && !confirm(`确定要对【${r?r.name:id}】执行「${ACT[a]}」？`)) return;
+  if((a==='reboot'||a==='shutdown') && !confirm(tr("确定要对【{0}】执行「{1}」？", [r?r.name:id, ACT[a]]))) return;
   const j = await act('rig/'+encodeURIComponent(id)+'/cmd', {action:a, args:args||{}});
   setTimeout(()=>refresh(), 600); return j;
 }
 async function bulk(a){
   const ids=[...S.sel]; if(!ids.length) return;
-  if(!confirm(`对选中的 ${ids.length} 台矿机执行「${ACT[a]}」？`)) return;
+  if(!confirm(tr("对选中的 {0} 台矿机执行「{1}」？", [ids.length, ACT[a]]))) return;
   try{ const j=await api('cmd/bulk',{ids,action:a}); const bad=j.results.filter(x=>!x.ok);
-    toast(`已下发 ${ids.length-bad.length} 台`+(bad.length?`，失败 ${bad.length} 台：`+bad.map(x=>rname(x.id)+'('+x.msg+')').join('；'):''), bad.length?'err':'okk'); }catch(e){ toast(e.message,'err'); }
+    toast(tr("已下发 {0} 台", [ids.length-bad.length])+(bad.length?tr("，失败 {0} 台：", [bad.length])+bad.map(x=>rname(x.id)+'('+x.msg+')').join('；'):''), bad.length?'err':'okk'); }catch(e){ toast(e.message,'err'); }
   setTimeout(()=>refresh(), 600);
 }
 function goTab(t){ clearWalletSecret(); $$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.tab===t)); S.tab=t; renderTab(); }
 
 /* ---------------------------------------------------------- 矿机详情抽屉 */
-function openRig(id){ S.rid=id; S.dtab='ov'; S.cfgDirty=false; $$('#dtabs a').forEach(a=>a.classList.toggle('on',a.dataset.d==='ov')); $('#dbody').innerHTML='<div class="empty">加载中…</div>'; $('#drawer').classList.add('on'); $('#mask').classList.add('on'); loadDetail(true); }
+function openRig(id){ S.rid=id; S.dtab='ov'; S.cfgDirty=false; $$('#dtabs a').forEach(a=>a.classList.toggle('on',a.dataset.d==='ov')); $('#dbody').innerHTML=`<div class="empty">${tr("加载中…")}</div>`; $('#drawer').classList.add('on'); $('#mask').classList.add('on'); loadDetail(true); }
 function closeRig(){ S.rid=null; S.det=null; $('#drawer').classList.remove('on'); $('#mask').classList.remove('on'); }
 $('#mask').onclick=closeRig;
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if($('#modal').classList.contains('on')) closeModal(); else closeRig(); } });
@@ -637,9 +653,9 @@ async function loadDetail(force){
 function renderDetail(force){
   const d=S.det; if(!d) return; const s=rigSum(d);
   $('#dhead').innerHTML=`<span class="dot ${s.state}"></span><h3>${esc(d.name)}</h3><span class="muted">${STATE_TXT[s.state]} · ${esc(d.id)}</span><span style="flex:1"></span>
-    ${d.online?(d.desired==='mining'?`<button class="btn sm" onclick="dCmd('stop_miner')">■ 停止挖矿</button>`:`<button class="btn sm" onclick="dCmd('start_miner')">▶ 启动挖矿</button>`)+
-      `<button class="btn sm" onclick="dCmd('restart_miner')">↻ 重启矿工</button><button class="btn sm danger" onclick="dCmd('reboot')">⟲ 重启</button><button class="btn sm danger" onclick="dShutdown()">⏻ 关机</button>`
-      :`<button class="btn sm" onclick="dCmd('wol')">⚡ 网络唤醒</button>`}
+    ${d.online?(d.desired==='mining'?`<button class="btn sm" onclick="dCmd('stop_miner')">${tr("■ 停止挖矿")}</button>`:`<button class="btn sm" onclick="dCmd('start_miner')">${tr("▶ 启动挖矿")}</button>`)+
+      `<button class="btn sm" onclick="dCmd('restart_miner')">${tr("↻ 重启矿工")}</button><button class="btn sm danger" onclick="dCmd('reboot')">${tr("⟲ 重启")}</button><button class="btn sm danger" onclick="dShutdown()">${tr("⏻ 关机")}</button>`
+      :`<button class="btn sm" onclick="dCmd('wol')">${tr("⚡ 网络唤醒")}</button>`}
     <button class="btn sm" onclick="closeRig()">✕</button>`;
   const t=S.dtab;
   if (!force && (t==='cfg'||t==='log'||t==='term')) return;
@@ -647,59 +663,59 @@ function renderDetail(force){
   if(t==='ov') box.innerHTML=dOverview(d,s);
   if(t==='cfg'){ box.innerHTML=dConfig(d); bindCfg(d); }
   if(t==='chart') box.innerHTML=dChart(d);
-  if(t==='log') box.innerHTML=`<div class="toolbar"><button class="btn primary" onclick="fetchLog()">读取最新日志</button><span class="muted">矿工日志：${isWindowsRig(d)?'安装目录下的 logs\\miner.log':'/var/log/minerhub/miner.log'}（最后 200 行）</span></div><div id="logbox"></div>`;
+  if(t==='log') box.innerHTML=`<div class="toolbar"><button class="btn primary" onclick="fetchLog()">${tr("读取最新日志")}</button><span class="muted">${tr("矿工日志：{0}（最后 200 行）", [isWindowsRig(d)?tr("安装目录下的 logs\\miner.log"):'/var/log/minerhub/miner.log'])}</span></div><div id="logbox"></div>`;
   if(t==='term') box.innerHTML=dTerm(d);
   if(t==='ev') box.innerHTML=`<div class="tbl">${evTable(d.events)}</div>`;
 }
 function dCmd(a){ rigCmd(S.rid,a).then(()=>setTimeout(()=>loadDetail(false),800)).catch(()=>{}); }
 function dShutdown(){
   if(isWindowsRig(S.det)){
-    openModal('Windows 关机', '<p>确认关闭这台 Windows 矿机？Windows Agent 不支持写入 RTC 开机闹钟；定时开机需要同一局域网内另一台在线矿机代发 WOL，并需网卡和 BIOS 支持。</p>',
-      async()=>{ await act('rig/'+encodeURIComponent(S.rid)+'/cmd',{action:'shutdown',args:{}}); closeModal(); }, '确认关机');
+    openModal(tr("Windows 关机"), `<p>${tr("确认关闭这台 Windows 矿机？Windows Agent 不支持写入 RTC 开机闹钟；定时开机需要同一局域网内另一台在线矿机代发 WOL，并需网卡和 BIOS 支持。")}</p>`,
+      async()=>{ await act('rig/'+encodeURIComponent(S.rid)+'/cmd',{action:'shutdown',args:{}}); closeModal(); }, tr("确认关机"));
     return;
   }
   const nw=S.det.cfg&&S.det.cfg.next_wake;
-  openModal('关机', `<div class="f"><label>关机后自动开机时间（写入主板 RTC 闹钟，可留空）</label><input type="datetime-local" id="wakeAt" value="${nw?toLocalInput(nw):''}">
-    <div class="hint">${nw?'已按定时任务预填下一次开机时间。':'没有“定时开机”任务，留空则不会自动开机。'}需 BIOS 支持 RTC 唤醒（大部分主板默认支持）。</div></div>`,
-    async()=>{ const v=$('#wakeAt').value; const args=v?{wake_at:Math.floor(new Date(v).getTime()/1000)}:{}; await act('rig/'+encodeURIComponent(S.rid)+'/cmd',{action:'shutdown',args}); closeModal(); }, '确认关机');
+  openModal(tr("关机"), `<div class="f"><label>${tr("关机后自动开机时间（写入主板 RTC 闹钟，可留空）")}</label><input type="datetime-local" id="wakeAt" value="${nw?toLocalInput(nw):''}">
+    <div class="hint">${tr("{0}需 BIOS 支持 RTC 唤醒（大部分主板默认支持）。", [nw?tr("已按定时任务预填下一次开机时间。"):tr("没有“定时开机”任务，留空则不会自动开机。")])}</div></div>`,
+    async()=>{ const v=$('#wakeAt').value; const args=v?{wake_at:Math.floor(new Date(v).getTime()/1000)}:{}; await act('rig/'+encodeURIComponent(S.rid)+'/cmd',{action:'shutdown',args}); closeModal(); }, tr("确认关机"));
 }
 function toLocalInput(ts){ const d=new Date(ts*1000); const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
 function dOverview(d,s){
   const i=d.info||{}, m=s.m;
-  const kv=[['IP / 网卡',`${d.ip||'—'} ${i.iface?'('+i.iface+')':''}`],['MAC',d.mac||'—'],['系统',i.os],['内核',i.kernel],['NVIDIA 驱动',i.driver||'—'],['CPU',i.cpu],
-    ['内存',i.mem_total?`${(i.mem_total-i.mem_avail)} / ${i.mem_total} MB`:'—'],['磁盘剩余',i.disk_free_gb!=null?i.disk_free_gb+' GB':'—'],['负载',(i.load||[]).join(' ')],['系统运行',fmtDur(i.uptime)],
-    ['Agent',i.agent],['矿工',m.version||'—'],['算法',m.algo||'—'],['矿池',m.pool||'—'],['期望状态',d.desired==='mining'?'挖矿':'停止'],
-    ['下次定时开机',d.cfg&&d.cfg.next_wake?tm(d.cfg.next_wake):'未设置'],['最后心跳',ago(d.last_seen)],['API',m.api_ok?'<span class="ok">正常</span>':(m.running?'<span class="warn">未响应</span>':'—')]];
+  const kv=[[tr("IP / 网卡"),`${d.ip||'—'} ${i.iface?'('+i.iface+')':''}`],['MAC',d.mac||'—'],[tr("系统"),i.os],[tr("内核"),i.kernel],[tr("NVIDIA 驱动"),i.driver||'—'],['CPU',i.cpu],
+    [tr("内存"),i.mem_total?`${(i.mem_total-i.mem_avail)} / ${i.mem_total} MB`:'—'],[tr("磁盘剩余"),i.disk_free_gb!=null?i.disk_free_gb+' GB':'—'],[tr("负载"),(i.load||[]).join(' ')],[tr("系统运行"),fmtDur(i.uptime)],
+    ['Agent',i.agent],[tr("矿工"),m.version||'—'],[tr("算法"),m.algo||'—'],[tr("矿池"),m.pool||'—'],[tr("期望状态"),d.desired==='mining'?tr("挖矿"):tr("停止")],
+    [tr("下次定时开机"),d.cfg&&d.cfg.next_wake?tm(d.cfg.next_wake):tr("未设置")],[tr("最后心跳"),ago(d.last_seen)],['API',m.api_ok?`<span class="ok">${tr("正常")}</span>`:(m.running?`<span class="warn">${tr("未响应")}</span>`:'—')]];
   const rows=s.g.map(g=>`<tr><td>GPU${esc(g.i)}</td><td>${esc(g.name)}</td><td class="mono">${g.bus!=null&&Number.isFinite(Number(g.bus))?Number(g.bus).toString(16).padStart(2,'0'):'—'}</td><td><b style="color:var(--accent2)">${m.running?fmtHs(g.hs):'—'}</b></td>
     <td class="${tcls(g.temp)}">${n0(g.temp,'°C')}</td><td>${n0(g.fan,'%')}</td><td>${n0(g.power)} / ${n0(g.plimit,' W')}</td><td>${n0(g.core)}</td><td>${n0(g.mem)}</td><td>${n0(g.util,'%')}</td><td>${g.vram?Math.round(g.vram/1024)+' G':'—'}</td>
     <td>${g.hs&&g.power?fmtHs(g.hs/g.power).replace('/s','/W'):'—'}</td></tr>`).join('');
   return `<div class="kv">${kv.map(([k,v])=>`<div><label>${k}</label><span title="${esc(String(v??'').replace(/<[^>]+>/g,''))}">${k==='API'?v:esc(v??'—')}</span></div>`).join('')}</div>
-    <div class="tbl"><table><tr><th>#</th><th>型号</th><th>总线</th><th>算力</th><th>温度</th><th>风扇</th><th>功耗/功耗墙</th><th>核心 MHz</th><th>显存 MHz</th><th>利用率</th><th>显存</th><th>能效</th></tr>${rows||'<tr><td colspan="12" class="muted">无 GPU 数据'+(d.stats&&d.stats.gpu_error?'：'+esc(d.stats.gpu_error):'')+'</td></tr>'}
-    ${s.g.length?`<tr><td colspan="3"><b>合计</b></td><td><b style="color:var(--accent2)">${fmtHs(s.hs)}</b></td><td></td><td></td><td><b>${n0(s.power,' W')}</b></td><td colspan="5"></td></tr>`:''}</table></div>`;
+    <div class="tbl"><table><tr><th>#</th><th>${tr("型号")}</th><th>${tr("总线")}</th><th>${tr("算力")}</th><th>${tr("温度")}</th><th>${tr("风扇")}</th><th>${tr("功耗/功耗墙")}</th><th>${tr("核心 MHz")}</th><th>${tr("显存 MHz")}</th><th>${tr("利用率")}</th><th>${tr("显存")}</th><th>${tr("能效")}</th></tr>${rows||`<tr><td colspan="12" class="muted">${tr("无 GPU 数据")}`+(d.stats&&d.stats.gpu_error?'：'+esc(d.stats.gpu_error):'')+'</td></tr>'}
+    ${s.g.length?`<tr><td colspan="3"><b>${tr("合计")}</b></td><td><b style="color:var(--accent2)">${fmtHs(s.hs)}</b></td><td></td><td></td><td><b>${n0(s.power,' W')}</b></td><td colspan="5"></td></tr>`:''}</table></div>`;
 }
 function dConfig(d){
-  const fo=['<option value="">（不分配）</option>'].concat(S.st.flights.map(f=>`<option value="${f.id}" ${f.id==d.flight_id?'selected':''}>${esc(f.name)} · ${esc(f.algorithm)}</option>`)).join('');
-  const oo=['<option value="">（不超频 / 默认）</option>'].concat(S.st.ocs.map(f=>`<option value="${f.id}" ${f.id==d.oc_id?'selected':''}>${esc(f.name)}</option>`)).join('');
+  const fo=[`<option value="">${tr("（不分配）")}</option>`].concat(S.st.flights.map(f=>`<option value="${f.id}" ${f.id==d.flight_id?'selected':''}>${esc(f.name)} · ${esc(f.algorithm)}</option>`)).join('');
+  const oo=[`<option value="">${tr("（不超频 / 默认）")}</option>`].concat(S.st.ocs.map(f=>`<option value="${f.id}" ${f.id==d.oc_id?'selected':''}>${esc(f.name)}</option>`)).join('');
   return `<div class="grid2"><div class="card">
-    <div class="f"><label>矿机名称</label><input id="c_name" value="${esc(d.name)}"></div>
-    <div class="f"><label>飞行表（算法/矿池/钱包）</label><select id="c_fl">${fo}</select></div>
-    <div class="f"><label>超频配置</label><select id="c_oc">${oo}</select></div>
-    <div class="f"><label>备注</label><input id="c_notes" value="${esc(d.notes||'')}" placeholder="例如：机架 A 第 2 层"></div>
-    <div class="toolbar"><button class="btn primary" id="c_save">保存并应用</button><span class="muted" style="font-size:12px">保存后下一次心跳（≤10 秒）矿工自动重启应用</span></div>
+    <div class="f"><label>${tr("矿机名称")}</label><input id="c_name" value="${esc(d.name)}"></div>
+    <div class="f"><label>${tr("飞行表（算法/矿池/钱包）")}</label><select id="c_fl">${fo}</select></div>
+    <div class="f"><label>${tr("超频配置")}</label><select id="c_oc">${oo}</select></div>
+    <div class="f"><label>${tr("备注")}</label><input id="c_notes" value="${esc(d.notes||'')}" placeholder="${esc(tr("例如：机架 A 第 2 层"))}"></div>
+    <div class="toolbar"><button class="btn primary" id="c_save">${tr("保存并应用")}</button><span class="muted" style="font-size:12px">${tr("保存后下一次心跳（≤10 秒）矿工自动重启应用")}</span></div>
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
-    <button class="btn sm danger" id="c_del">从面板移除这台矿机</button></div>
-    <div class="card"><h2 style="margin-bottom:8px">将生成的矿工启动命令</h2><div class="preview" id="c_prev"></div><div id="c_ocmap"></div>
-    <div class="hint muted" style="font-size:12px;margin-top:8px">超频参数由 SRBMiner 通过 NVML 直接写入显卡，无需桌面环境（headless 可用）；WildRig 飞行表的锁频 / 功耗墙由 Agent 用 nvidia-smi 设置，偏移和风扇由 WildRig 写入。单个值 = 所有卡相同；多个值用空格或逗号分隔（和 HiveOS 一样），按 GPU0、GPU1… 顺序对应。</div></div></div>`;
+    <button class="btn sm danger" id="c_del">${tr("从面板移除这台矿机")}</button></div>
+    <div class="card"><h2 style="margin-bottom:8px">${tr("将生成的矿工启动命令")}</h2><div class="preview" id="c_prev"></div><div id="c_ocmap"></div>
+    <div class="hint muted" style="font-size:12px;margin-top:8px">${tr("超频参数由 SRBMiner 通过 NVML 直接写入显卡，无需桌面环境（headless 可用）；WildRig 飞行表的锁频 / 功耗墙由 Agent 用 nvidia-smi 设置，偏移和风扇由 WildRig 写入。单个值 = 所有卡相同；多个值用空格或逗号分隔（和 HiveOS 一样），按 GPU0、GPU1… 顺序对应。")}</div></div></div>`;
 }
 function splitOc(v){ return String(v||'').trim().split(/[\s,，;；|/]+/).filter(x=>x!==''); }
 function ocPerGpu(oc, gpus){
   if(!oc||!gpus.length) return '';
-  const cols=[['cclock','核心锁频'],['mclock','显存锁频'],['coffset','核心偏移'],['moffset','显存偏移'],['plimit','功耗墙 W'],['fan','风扇 %']].filter(([k])=>splitOc(oc[k]).length);
+  const cols=[['cclock',tr("核心锁频")],['mclock',tr("显存锁频")],['coffset',tr("核心偏移")],['moffset',tr("显存偏移")],['plimit',tr("功耗墙 W")],['fan',tr("风扇 %")]].filter(([k])=>splitOc(oc[k]).length);
   if(!cols.length) return '';
   const pick=(k,i)=>{ const p=splitOc(oc[k]); return p.length?(p[Math.min(i,p.length-1)]):'—'; };
-  const warn=cols.filter(([k])=>{ const n=splitOc(oc[k]).length; return n>1&&n!==gpus.length; }).map(([k,l])=>`${l} 填了 ${splitOc(oc[k]).length} 个值，这台有 ${gpus.length} 张卡`);
-  return `<h2 style="margin:16px 0 8px">每张卡实际会用的超频</h2>${warn.length?`<div class="hint warn" style="margin-bottom:6px">⚠ ${warn.join('；')}（不足的用最后一个值补齐，多余的忽略）</div>`:''}
-    <div class="tbl"><table><tr><th>GPU</th><th>型号</th>${cols.map(c=>`<th>${c[1]}</th>`).join('')}</tr>
+  const warn=cols.filter(([k])=>{ const n=splitOc(oc[k]).length; return n>1&&n!==gpus.length; }).map(([k,l])=>tr("{0} 填了 {1} 个值，这台有 {2} 张卡", [l, splitOc(oc[k]).length, gpus.length]));
+  return `<h2 style="margin:16px 0 8px">${tr("每张卡实际会用的超频")}</h2>${warn.length?`<div class="hint warn" style="margin-bottom:6px">${tr("⚠ {0}（不足的用最后一个值补齐，多余的忽略）", [warn.join('；')])}</div>`:''}
+    <div class="tbl"><table><tr><th>GPU</th><th>${tr("型号")}</th>${cols.map(c=>`<th>${c[1]}</th>`).join('')}</tr>
     ${gpus.map((g,i)=>`<tr><td>GPU${esc(g.i)}</td><td>${esc(g.name)}</td>${cols.map(([k])=>`<td class="mono">${esc(pick(k,i))}</td>`).join('')}</tr>`).join('')}</table></div>`;
 }
 function buildArgsWildrig(fl, oc, ngpu, rig, ex){
@@ -711,7 +727,7 @@ function buildArgsWildrig(fl, oc, ngpu, rig, ex){
     if(oc.extra) a.push(oc.extra);
     [['cclock','-lgc'],['mclock','-lmc'],['plimit','-pl']].forEach(([k,f])=>{ const v=ex(oc[k]); if(v) pre.push(`nvidia-smi ${f} ${v}`); }); }
   if(fl.extra) a.push(fl.extra);
-  return (pre.length?'# 启动前由 Agent 执行（每张卡分别设置）：\n# '+pre.join('\n# ')+'\n':'')+'wildrig-multi '+a.join(' ');
+  return (pre.length?tr("# 启动前由 Agent 执行（每张卡分别设置）：\n# ")+pre.join('\n# ')+'\n':'')+'wildrig-multi '+a.join(' ');
 }
 function buildArgs(fl, oc, ngpu, rig){
   if(!fl) return null;
@@ -727,15 +743,15 @@ function buildArgs(fl, oc, ngpu, rig){
 }
 function bindCfg(d){
   const prev=()=>{ const fl=S.st.flights.find(f=>f.id==$('#c_fl').value), oc=S.st.ocs.find(f=>f.id==$('#c_oc').value);
-    const n=(d.stats.gpus||[]).length||8; $('#c_prev').textContent=buildArgs(fl,oc,n,d.id)||'（未分配飞行表，矿工不会启动）'; $('#c_ocmap').innerHTML=ocPerGpu(oc,d.stats.gpus||[]); };
+    const n=(d.stats.gpus||[]).length||8; $('#c_prev').textContent=buildArgs(fl,oc,n,d.id)||tr("（未分配飞行表，矿工不会启动）"); $('#c_ocmap').innerHTML=ocPerGpu(oc,d.stats.gpus||[]); };
   ['#c_fl','#c_oc'].forEach(s=>$(s).onchange=prev); prev();
-  $('#c_save').onclick=async()=>{ await act('rig/'+encodeURIComponent(d.id)+'/save',{name:$('#c_name').value,flight_id:$('#c_fl').value,oc_id:$('#c_oc').value,notes:$('#c_notes').value},'已保存'); refresh(); loadDetail(false); };
-  $('#c_del').onclick=async()=>{ if(!confirm('从面板移除？矿机上的 Agent 若还在运行，下次心跳会重新出现。')) return; await act('rig/'+encodeURIComponent(d.id)+'/delete',{},'已移除'); closeRig(); refresh(true); };
+  $('#c_save').onclick=async()=>{ await act('rig/'+encodeURIComponent(d.id)+'/save',{name:$('#c_name').value,flight_id:$('#c_fl').value,oc_id:$('#c_oc').value,notes:$('#c_notes').value},tr("已保存")); refresh(); loadDetail(false); };
+  $('#c_del').onclick=async()=>{ if(!confirm(tr("从面板移除？矿机上的 Agent 若还在运行，下次心跳会重新出现。"))) return; await act('rig/'+encodeURIComponent(d.id)+'/delete',{},tr("已移除")); closeRig(); refresh(true); };
 }
 function svgChart(pts, key, color, fmt, title, options={}){
   const mobile=window.matchMedia('(max-width:700px)').matches;
   const W=mobile?Math.max(260,Math.min(window.innerWidth-76,640)):(options.width||900),H=180,P=mobile?72:(options.padding||46),R=mobile?12:(options.hover?30:10); const v=pts.map(p=>p[key]).filter(x=>x!=null);
-  if(pts.length<2||!v.length) return `<div class="chart"><h4>${title}</h4><div class="muted" style="padding:40px 0;text-align:center">${esc(options.empty||'数据不足（每分钟采样一次）')}</div></div>`;
+  if(pts.length<2||!v.length) return `<div class="chart"><h4>${title}</h4><div class="muted" style="padding:40px 0;text-align:center">${esc(options.empty||tr("数据不足（每分钟采样一次）"))}</div></div>`;
   let mx=Math.max(...v), mn=Math.min(0,...v); if(mx===mn) mx=mn+1;
   const t0=pts[0].ts, t1=pts[pts.length-1].ts||t0+1; const X=t=>P+(t-t0)/(t1-t0||1)*(W-P-R), Y=y=>H-22-(y-mn)/(mx-mn)*(H-36);
   let path='', seg=false;
@@ -744,44 +760,44 @@ function svgChart(pts, key, color, fmt, title, options={}){
   const xt=(mobile?[0,.5,1]:[0,.25,.5,.75,1]).map(f=>{ const t=t0+(t1-t0)*f; const d=new Date(t*1000); const lab=((options.hours||S.hours)>24?(d.getMonth()+1)+'/'+d.getDate()+' ':'')+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); return `<text x="${X(t)}" y="${H-4}" fill="var(--muted)" font-size="11" text-anchor="${mobile||options.hover?(f===0?'start':f===1?'end':'middle'):'middle'}">${lab}</text>`; }).join('');
   const avg=v.reduce((a,b)=>a+b,0)/v.length;
   const hover=options.hover?pts.filter(p=>p[key]!=null).map(p=>`<circle cx="${X(p.ts)}" cy="${Y(p[key])}" r="5" fill="transparent"><title>${esc(tm(p.ts)+' · '+fmt(p[key]))}</title></circle>`).join(''):'';
-  return `<div class="chart"><h4>${title} <span style="float:right">平均 ${fmt(avg)} · 最高 ${fmt(Math.max(...v))}</span></h4><svg role="img" aria-label="${esc(title||(key==='hs'?'算力历史曲线':'功耗历史曲线'))}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${xt}<path d="${path}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>${hover}</svg></div>`;
+  return `<div class="chart"><h4>${title} <span style="float:right">${tr("平均 {0} · 最高 {1}", [fmt(avg), fmt(Math.max(...v))])}</span></h4><svg role="img" aria-label="${esc(title||(key==='hs'?tr("算力历史曲线"):tr("功耗历史曲线")))}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${xt}<path d="${path}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>${hover}</svg></div>`;
 }
 function dChart(d){
-  const sel=[6,24,72,168].map(h=>`<button class="btn sm ${S.hours===h?'primary':''}" onclick="S.hours=${h};loadDetail(true)">${h<48?h+' 小时':h/24+' 天'}</button>`).join('');
+  const sel=[6,24,72,168].map(h=>`<button class="btn sm ${S.hours===h?'primary':''}" onclick="S.hours=${h};loadDetail(true)">${h<48?h+tr(" 小时"):h/24+tr(" 天")}</button>`).join('');
   const h=d.history||[];
-  return `<div class="toolbar">${sel}</div>`+svgChart(h,'hs','var(--accent)',fmtHs,'总算力')+svgChart(h,'tmax','var(--bad)',v=>Math.round(v)+'°C','最高 GPU 温度')+svgChart(h,'power','var(--info)',v=>Math.round(v)+' W','整机 GPU 功耗');
+  return `<div class="toolbar">${sel}</div>`+svgChart(h,'hs','var(--accent)',fmtHs,tr("总算力"))+svgChart(h,'tmax','var(--bad)',v=>Math.round(v)+'°C',tr("最高 GPU 温度"))+svgChart(h,'power','var(--info)',v=>Math.round(v)+' W',tr("整机 GPU 功耗"));
 }
 async function waitCmd(id, box){
   for(let i=0;i<90;i++){ await new Promise(r=>setTimeout(r,1500)); const j=await api('cmd/'+id); const c=j.cmd;
-    if(c.status==='done'||c.status==='failed') return c; if(c.status==='expired'){ box.textContent='指令超时，矿机未响应'; return null; } box.textContent='等待矿机执行… '+(i+1)*1.5+'s'; }
+    if(c.status==='done'||c.status==='failed') return c; if(c.status==='expired'){ box.textContent=tr("指令超时，矿机未响应"); return null; } box.textContent=tr("等待矿机执行… ")+(i+1)*1.5+'s'; }
   return null;
 }
 async function fetchLog(){
-  const box=$('#logbox'); box.innerHTML='<pre class="out">下发中…</pre>'; const pre=box.firstChild;
+  const box=$('#logbox'); box.innerHTML=`<pre class="out">${tr("下发中…")}</pre>`; const pre=box.firstChild;
   try{ const j=await api('rig/'+encodeURIComponent(S.rid)+'/cmd',{action:'get_log'}); const c=await waitCmd(j.cmd_id, pre); if(!c) return;
     let r={}; try{ r=JSON.parse(c.result); }catch(e){ r={log:c.result}; }
-    box.innerHTML=`<pre class="out" id="lg">${esc(r.log||'(空)')}</pre><details style="margin-top:12px"><summary class="muted" style="cursor:pointer">SRBMiner API 原始 JSON（排查用）</summary><pre class="out">${esc(JSON.stringify(r.api,null,2))}</pre></details>`;
+    box.innerHTML=`<pre class="out" id="lg">${esc(r.log||tr("(空)"))}</pre><details style="margin-top:12px"><summary class="muted" style="cursor:pointer">${tr("SRBMiner API 原始 JSON（排查用）")}</summary><pre class="out">${esc(JSON.stringify(r.api,null,2))}</pre></details>`;
     const lg=$('#lg'); lg.scrollTop=lg.scrollHeight;
   }catch(e){ pre.textContent=e.message; }
 }
 function isWindowsRig(d){ return d&&((d.info||{}).platform==='windows'||/^Windows/i.test((d.info||{}).os||'')); }
 function dTerm(d){
   const win=isWindowsRig(d);
-  if(win&&(d.info.capabilities||{}).shell===false) return '<div class="note">这台矿机已在本地配置中关闭远程 PowerShell。</div>';
+  if(win&&(d.info.capabilities||{}).shell===false) return `<div class="note">${tr("这台矿机已在本地配置中关闭远程 PowerShell。")}</div>`;
   const quick=win?['nvidia-smi','Get-Service MinerHubXAgent','Get-PSDrive -PSProvider FileSystem','Get-NetIPAddress -AddressFamily IPv4',"Get-Content 'C:\\ProgramData\\MinerHubX\\logs\\agent.log' -Tail 60"]:['nvidia-smi','free -m','df -h /','journalctl -u minerhub-agent -n 60 --no-pager','sensors','ip -4 addr','uptime'];
-  return `<div class="note">${win?'通过 Windows PowerShell 以 Agent 服务账号执行命令（默认 LocalSystem）':'以 root 身份在矿机上执行命令'}（超时 120 秒）。请谨慎使用。</div>
-  <div class="toolbar"><input id="tcmd" class="mono" placeholder="例如：nvidia-smi" style="flex:1;min-width:220px"><button class="btn primary" onclick="runShell()">执行</button></div>
+  return `<div class="note">${tr("{0}（超时 120 秒）。请谨慎使用。", [win?tr("通过 Windows PowerShell 以 Agent 服务账号执行命令（默认 LocalSystem）"):tr("以 root 身份在矿机上执行命令")])}</div>
+  <div class="toolbar"><input id="tcmd" class="mono" placeholder="${esc(tr("例如：nvidia-smi"))}" style="flex:1;min-width:220px"><button class="btn primary" onclick="runShell()">${tr("执行")}</button></div>
   <div class="toolbar">${quick.map(q=>`<button class="btn sm mono" onclick="$('#tcmd').value=this.textContent;runShell()">${esc(q)}</button>`).join('')}</div><div id="tout"></div>`;
 }
 async function runShell(){
-  const cmd=$('#tcmd').value.trim(); if(!cmd) return; const box=$('#tout'); box.innerHTML='<pre class="out">下发中…</pre>'; const pre=box.firstChild;
-  try{ const j=await api('rig/'+encodeURIComponent(S.rid)+'/cmd',{action:'shell',args:{cmd}}); const c=await waitCmd(j.cmd_id, pre); if(c) pre.textContent=c.result||'(无输出)'; }catch(e){ pre.textContent=e.message; }
+  const cmd=$('#tcmd').value.trim(); if(!cmd) return; const box=$('#tout'); box.innerHTML=`<pre class="out">${tr("下发中…")}</pre>`; const pre=box.firstChild;
+  try{ const j=await api('rig/'+encodeURIComponent(S.rid)+'/cmd',{action:'shell',args:{cmd}}); const c=await waitCmd(j.cmd_id, pre); if(c) pre.textContent=c.result||tr("(无输出)"); }catch(e){ pre.textContent=e.message; }
 }
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='tcmd') runShell(); });
 
 /* ---------------------------------------------------------- 弹窗 */
 let mHandler=null;
-function openModal(title, html, onOk, okText){ clearWalletSecret(); $('#mtitle').textContent=title; $('#mbody').innerHTML=html; $('#mbody').scrollTop=0; $('#modal').scrollTop=0; $('#mok').textContent=okText||'保存'; mHandler=onOk; $('#modal').classList.add('on'); }
+function openModal(title, html, onOk, okText){ clearWalletSecret(); $('#mtitle').textContent=title; $('#mbody').innerHTML=html; $('#mbody').scrollTop=0; $('#modal').scrollTop=0; $('#mok').textContent=okText||tr("保存"); mHandler=onOk; $('#modal').classList.add('on'); }
 function closeModal(){ walletModalClosed(); $('#modal').classList.remove('on'); $('#mbody').replaceChildren(); mHandler=null; }
 $('#mcancel').onclick=closeModal; $('#modal').onclick=e=>{ if(e.target.id==='modal') closeModal(); };
 $('#mok').onclick=async()=>{ if(!mHandler) return; $('#mok').disabled=true; try{ await mHandler(); }catch(e){} $('#mok').disabled=false; };
@@ -790,111 +806,111 @@ const val=id=>{ const e=$('#'+id); return e.type==='checkbox'?(e.checked?1:0):e.
 /* ---------------------------------------------------------- 飞行表 */
 function vFlights(){
   const used=id=>S.st.rigs.filter(r=>r.flight_id==id).length;
-  const rows=S.st.flights.map(f=>`<tr><td><b>${esc(f.name)}</b></td><td><span class="tag algo">${esc(f.algorithm)}</span> <span class="tag">${({ldminer:'LDMiner',wildrig:'WildRig'})[f.miner]||'SRBMiner'}</span></td><td class="wrap mono">${esc(f.pool)}</td><td class="wrap mono" title="${esc(f.wallet)}">${esc(f.wallet)}</td><td class="mono">${esc(f.worker)}</td><td>${used(f.id)} 台</td>
-    <td style="white-space:nowrap"><button class="btn sm" onclick="editFlight(${f.id})">编辑</button> <button class="btn sm" onclick="editFlight(${f.id},true)">复制</button> <button class="btn sm danger" onclick="delRow('flight',${f.id},'${esc(f.name)}')">删除</button></td></tr>`).join('');
-  return `<div class="toolbar"><h2>飞行表</h2><span class="muted">= 挖什么币、去哪个矿池、打到哪个钱包</span><span class="sp"></span><button class="btn primary" onclick="editFlight()">＋ 新建飞行表</button></div>
-   <div class="tbl"><table><tr><th>名称</th><th>算法</th><th>矿池</th><th>钱包</th><th>矿工名</th><th>使用</th><th></th></tr>${rows||'<tr><td colspan="7" class="empty">还没有飞行表，先建一个</td></tr>'}</table></div>`;
+  const rows=S.st.flights.map(f=>`<tr><td><b>${esc(f.name)}</b></td><td><span class="tag algo">${esc(f.algorithm)}</span> <span class="tag">${({ldminer:'LDMiner',wildrig:'WildRig'})[f.miner]||'SRBMiner'}</span></td><td class="wrap mono">${esc(f.pool)}</td><td class="wrap mono" title="${esc(f.wallet)}">${esc(f.wallet)}</td><td class="mono">${esc(f.worker)}</td><td>${tr("{0} 台", [used(f.id)])}</td>
+    <td style="white-space:nowrap"><button class="btn sm" onclick="editFlight(${f.id})">${tr("编辑")}</button> <button class="btn sm" onclick="editFlight(${f.id},true)">${tr("复制")}</button> <button class="btn sm danger" onclick="delRow('flight',${f.id},'${esc(f.name)}')">${tr("删除")}</button></td></tr>`).join('');
+  return `<div class="toolbar"><h2>${tr("飞行表")}</h2><span class="muted">${tr("= 挖什么币、去哪个矿池、打到哪个钱包")}</span><span class="sp"></span><button class="btn primary" onclick="editFlight()">${tr("＋ 新建飞行表")}</button></div>
+   <div class="tbl"><table><tr><th>${tr("名称")}</th><th>${tr("算法")}</th><th>${tr("矿池")}</th><th>${tr("钱包")}</th><th>${tr("矿工名")}</th><th>${tr("使用")}</th><th></th></tr>${rows||`<tr><td colspan="7" class="empty">${tr("还没有飞行表，先建一个")}</td></tr>`}</table></div>`;
 }
 const FL_TPL={
   qtc_kryptex_ld:{name:'Quantus · Kryptex · LDMiner',miner:'ldminer',algorithm:'quantus',pool:'qtc.kryptex.network:7049',worker:'%RIG%'},
   qtc_kryptex:{name:'Quantus · Kryptex',algorithm:'quantus',pool:'qtc.kryptex.network:7049',worker:'%RIG%'},
   qtc_lucky:{name:'Quantus · LuckyPool',algorithm:'quantus',pool:'eu.lproute.com:5660',worker:'%RIG%'},
-  prl_pearlhash_wr:{name:'Pearl · pearlhash.xyz · WildRig',miner:'wildrig',algorithm:'pearlhash',pool:'pool.pearlhash.xyz:9000',worker:'%RIG%',wallet:'你的PRL钱包地址@nock=你的NOCK地址'},
-  prl_kryptex:{name:'Pearl · Kryptex',algorithm:'pearlhash',pool:'prl.kryptex.network:7048',worker:'',wallet:'你的PRL钱包地址.%RIG%'},
+  prl_pearlhash_wr:{name:'Pearl · pearlhash.xyz · WildRig',miner:'wildrig',algorithm:'pearlhash',pool:'pool.pearlhash.xyz:9000',worker:'%RIG%',wallet:tr("你的PRL钱包地址@nock=你的NOCK地址")},
+  prl_kryptex:{name:'Pearl · Kryptex',algorithm:'pearlhash',pool:'prl.kryptex.network:7048',worker:'',wallet:tr("你的PRL钱包地址.%RIG%")},
 };
 function editFlight(id, copy){
   const f=Object.assign({worker:'%RIG%',tls:0}, id?S.st.flights.find(x=>x.id===id):{});
-  if(copy){ delete f.id; f.name+=' 副本'; }
-  openModal(id&&!copy?'编辑飞行表':'新建飞行表', `
-    ${id?'':`<div class="toolbar"><span class="muted">快速模板：</span>${Object.entries(FL_TPL).map(([k,t])=>`<button class="btn sm" onclick="fillTpl('${k}')">${t.name}</button>`).join('')}</div>`}
-    <div class="frow"><div class="f"><label>名称</label><input id="f_name" value="${esc(f.name)}"></div>
-    <div class="f"><label>矿工程序</label><select id="f_miner"><option value="srbminer" ${f.miner!=='ldminer'&&f.miner!=='wildrig'?'selected':''}>SRBMiner-MULTI（有开发费）</option><option value="ldminer" ${f.miner==='ldminer'?'selected':''}>LDMiner（0 抽水，仅 Quantus）</option><option value="wildrig" ${f.miner==='wildrig'?'selected':''}>WildRig Multi（Pearl 0 抽水，用 pearlhash.xyz 矿池）</option></select></div></div>
+  if(copy){ delete f.id; f.name+=tr(" 副本"); }
+  openModal(id&&!copy?tr("编辑飞行表"):tr("新建飞行表"), `
+    ${id?'':`<div class="toolbar"><span class="muted">${tr("快速模板：")}</span>${Object.entries(FL_TPL).map(([k,t])=>`<button class="btn sm" onclick="fillTpl('${k}')">${t.name}</button>`).join('')}</div>`}
+    <div class="frow"><div class="f"><label>${tr("名称")}</label><input id="f_name" value="${esc(f.name)}"></div>
+    <div class="f"><label>${tr("矿工程序")}</label><select id="f_miner"><option value="srbminer" ${f.miner!=='ldminer'&&f.miner!=='wildrig'?'selected':''}>${tr("SRBMiner-MULTI（有开发费）")}</option><option value="ldminer" ${f.miner==='ldminer'?'selected':''}>${tr("LDMiner（0 抽水，仅 Quantus）")}</option><option value="wildrig" ${f.miner==='wildrig'?'selected':''}>${tr("WildRig Multi（Pearl 0 抽水，用 pearlhash.xyz 矿池）")}</option></select></div></div>
     <div class="frow">
-    <div class="f"><label>算法 --algorithm</label><input id="f_algorithm" list="algos" value="${esc(f.algorithm)}" placeholder="quantus / pearlhash"><datalist id="algos"><option value="quantus"><option value="pearlhash"></datalist></div></div>
-    <div class="f"><label>矿池 --pool</label><input id="f_pool" class="mono" value="${esc(f.pool)}" placeholder="host:port"></div>
-    <div class="f"><label>钱包 --wallet</label><input id="f_wallet" class="mono" value="${esc(f.wallet)}"><div class="hint">可用 %RIG% 代表矿机名，例如 钱包地址.%RIG%</div></div>
-    <div class="frow"><div class="f"><label>矿工名 --worker</label><input id="f_worker" class="mono" value="${esc(f.worker)}"><div class="hint">%RIG% = 矿机名；矿池要求写在钱包后面就留空</div></div>
-    <div class="f"><label>密码 --password</label><input id="f_password" class="mono" value="${esc(f.password)}" placeholder="可留空"></div></div>
-    <div class="f"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="f_tls" ${+f.tls?'checked':''}> 使用 TLS（--tls true）</label></div>
-    <div class="f"><label>QUIC 证书指纹 --tls-cert-sha256（仅 Quantus QUIC 矿池/节点需要）</label><input id="f_tls_cert" class="mono" value="${esc(f.tls_cert)}"></div>
-    <div class="f"><label>额外参数</label><input id="f_extra" class="mono" value="${esc(f.extra)}" placeholder="例如：--gpu-intensity 30 或 --pearl-k2 0,1,2"></div>`,
-    async()=>{ const b={id:f.id}; ['name','miner','algorithm','pool','wallet','worker','password','tls','tls_cert','extra'].forEach(k=>b[k]=val('f_'+k)); await act('flight/save',b,'已保存'); closeModal(); refresh(true); });
+    <div class="f"><label>${tr("算法 --algorithm")}</label><input id="f_algorithm" list="algos" value="${esc(f.algorithm)}" placeholder="quantus / pearlhash"><datalist id="algos"><option value="quantus"><option value="pearlhash"></datalist></div></div>
+    <div class="f"><label>${tr("矿池 --pool")}</label><input id="f_pool" class="mono" value="${esc(f.pool)}" placeholder="host:port"></div>
+    <div class="f"><label>${tr("钱包 --wallet")}</label><input id="f_wallet" class="mono" value="${esc(f.wallet)}"><div class="hint">${tr("可用 %RIG% 代表矿机名，例如 钱包地址.%RIG%")}</div></div>
+    <div class="frow"><div class="f"><label>${tr("矿工名 --worker")}</label><input id="f_worker" class="mono" value="${esc(f.worker)}"><div class="hint">${tr("%RIG% = 矿机名；矿池要求写在钱包后面就留空")}</div></div>
+    <div class="f"><label>${tr("密码 --password")}</label><input id="f_password" class="mono" value="${esc(f.password)}" placeholder="${esc(tr("可留空"))}"></div></div>
+    <div class="f"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="f_tls" ${+f.tls?'checked':''}> ${tr("使用 TLS（--tls true）")}</label></div>
+    <div class="f"><label>${tr("QUIC 证书指纹 --tls-cert-sha256（仅 Quantus QUIC 矿池/节点需要）")}</label><input id="f_tls_cert" class="mono" value="${esc(f.tls_cert)}"></div>
+    <div class="f"><label>${tr("额外参数")}</label><input id="f_extra" class="mono" value="${esc(f.extra)}" placeholder="${esc(tr("例如：--gpu-intensity 30 或 --pearl-k2 0,1,2"))}"></div>`,
+    async()=>{ const b={id:f.id}; ['name','miner','algorithm','pool','wallet','worker','password','tls','tls_cert','extra'].forEach(k=>b[k]=val('f_'+k)); await act('flight/save',b,tr("已保存")); closeModal(); refresh(true); });
 }
 function fillTpl(k){ const t=FL_TPL[k]; $('#f_miner').value=t.miner||'srbminer'; Object.entries(t).forEach(([f,v])=>{ const e=$('#f_'+f); if(e) e.value=v; }); if(!t.wallet) $('#f_wallet').value=''; $('#f_wallet').focus(); }
-async function delRow(kind,id,name){ if(!confirm(`删除「${name}」？`)) return; await act(kind+'/'+id+'/delete',{},'已删除'); refresh(true); }
+async function delRow(kind,id,name){ if(!confirm(tr("删除「{0}」？", [name]))) return; await act(kind+'/'+id+'/delete',{},tr("已删除")); refresh(true); }
 
 /* ---------------------------------------------------------- 超频 */
 function vOcs(){
   const used=id=>S.st.rigs.filter(r=>r.oc_id==id).length;
   const c=v=>v?esc(v):'<span class="dim">—</span>';
-  const rows=S.st.ocs.map(o=>`<tr><td><b>${esc(o.name)}</b></td><td>${c(o.cclock)}</td><td>${c(o.mclock)}</td><td>${c(o.coffset)}</td><td>${c(o.moffset)}</td><td>${c(o.plimit)}</td><td>${c(o.fan)}</td><td>${used(o.id)} 台</td>
-    <td style="white-space:nowrap"><button class="btn sm" onclick="editOc(${o.id})">编辑</button> <button class="btn sm" onclick="editOc(${o.id},true)">复制</button> <button class="btn sm danger" onclick="delRow('oc',${o.id},'${esc(o.name)}')">删除</button></td></tr>`).join('');
-  return `<div class="toolbar"><h2>超频配置</h2><span class="muted">NVIDIA，通过 SRBMiner 内置 OC 写入（headless 可用）</span><span class="sp"></span><button class="btn primary" onclick="editOc()">＋ 新建超频</button></div>
-   <div class="tbl"><table><tr><th>名称</th><th>核心锁频</th><th>显存锁频</th><th>核心偏移</th><th>显存偏移</th><th>功耗墙 W</th><th>风扇 %</th><th>使用</th><th></th></tr>${rows||'<tr><td colspan="9" class="empty">还没有超频配置</td></tr>'}</table></div>
-   <div class="note" style="margin-top:14px">填写规则：单个数字 = 整台矿机所有卡相同；多个值用<b>空格或逗号</b>分隔（直接粘贴 HiveOS 的写法即可，如 <span class="mono">1680 1560 1560</span>），按 GPU0、GPU1… 的顺序对应，顺序与面板显示一致（按 PCI 插槽）；数量不够时用最后一个值补齐。留空 = 不设置该项。<br>
-   建议优先用「锁频 + 功耗墙」，Linux 下比偏移量更稳定。改完后在矿机【详情 → 曲线】里观察算力和功耗，逐步微调。</div>`;
+  const rows=S.st.ocs.map(o=>`<tr><td><b>${esc(o.name)}</b></td><td>${c(o.cclock)}</td><td>${c(o.mclock)}</td><td>${c(o.coffset)}</td><td>${c(o.moffset)}</td><td>${c(o.plimit)}</td><td>${c(o.fan)}</td><td>${tr("{0} 台", [used(o.id)])}</td>
+    <td style="white-space:nowrap"><button class="btn sm" onclick="editOc(${o.id})">${tr("编辑")}</button> <button class="btn sm" onclick="editOc(${o.id},true)">${tr("复制")}</button> <button class="btn sm danger" onclick="delRow('oc',${o.id},'${esc(o.name)}')">${tr("删除")}</button></td></tr>`).join('');
+  return `<div class="toolbar"><h2>${tr("超频配置")}</h2><span class="muted">${tr("NVIDIA，通过 SRBMiner 内置 OC 写入（headless 可用）")}</span><span class="sp"></span><button class="btn primary" onclick="editOc()">${tr("＋ 新建超频")}</button></div>
+   <div class="tbl"><table><tr><th>${tr("名称")}</th><th>${tr("核心锁频")}</th><th>${tr("显存锁频")}</th><th>${tr("核心偏移")}</th><th>${tr("显存偏移")}</th><th>${tr("功耗墙 W")}</th><th>${tr("风扇 %")}</th><th>${tr("使用")}</th><th></th></tr>${rows||`<tr><td colspan="9" class="empty">${tr("还没有超频配置")}</td></tr>`}</table></div>
+   <div class="note" style="margin-top:14px">${tr("填写规则：单个数字 = 整台矿机所有卡相同；多个值用")}<b>${tr("空格或逗号")}</b>${tr("分隔（直接粘贴 HiveOS 的写法即可，如")} <span class="mono">1680 1560 1560</span>${tr("），按 GPU0、GPU1… 的顺序对应，顺序与面板显示一致（按 PCI 插槽）；数量不够时用最后一个值补齐。留空 = 不设置该项。")}<br>
+   ${tr("建议优先用「锁频 + 功耗墙」，Linux 下比偏移量更稳定。改完后在矿机【详情 → 曲线】里观察算力和功耗，逐步微调。")}</div>`;
 }
 function editOc(id, copy){
   const o=Object.assign({reset:1}, id?S.st.ocs.find(x=>x.id===id):{});
-  if(copy){ delete o.id; o.name+=' 副本'; }
+  if(copy){ delete o.id; o.name+=tr(" 副本"); }
   const fld=(k,l,h)=>`<div class="f"><label>${l}</label><input id="o_${k}" class="mono" value="${esc(o[k])}" placeholder="${h||''}"></div>`;
-  openModal(id&&!copy?'编辑超频':'新建超频', `
-    ${id?'':`<div class="toolbar"><span class="muted">参考：</span><button class="btn sm" onclick="$('#o_name').value='Quantus 显存降频';$('#o_mclock').value='810'">Quantus：显存锁 810（SRBMiner 作者建议）</button></div>`}
-    <div class="f"><label>名称</label><input id="o_name" value="${esc(o.name)}" placeholder="例如：3060-12G Pearl"></div>
-    <div class="frow">${fld('cclock','核心锁频 MHz','如 1500 或 1680 1560 1560')}${fld('mclock','显存锁频 MHz','如 810')}</div>
-    <div class="frow">${fld('coffset','核心偏移 MHz','如 -200')}${fld('moffset','显存偏移 MHz','如 1000')}</div>
-    <div class="frow">${fld('plimit','功耗墙 W','如 120')}${fld('fan','风扇 %','如 70，留空=自动')}</div>
-    <div class="f"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="o_reset" ${+o.reset?'checked':''}> 启动矿工时先重置为默认值（--gpu-reset-oc，推荐）</label></div>
-    <div class="f"><label>额外 OC 参数</label><input id="o_extra" class="mono" value="${esc(o.extra)}" placeholder="例如 --oc-delay 5"></div>`,
-    async()=>{ const b={id:o.id}; ['name','cclock','mclock','coffset','moffset','plimit','fan','reset','extra'].forEach(k=>b[k]=val('o_'+k)); if(!b.name) return toast('请填写名称','err'); await act('oc/save',b,'已保存'); closeModal(); refresh(true); });
+  openModal(id&&!copy?tr("编辑超频"):tr("新建超频"), `
+    ${id?'':`<div class="toolbar"><span class="muted">${tr("参考：")}</span><button class="btn sm" onclick="$('#o_name').value='Quantus memory downclock';$('#o_mclock').value='810'">${tr("Quantus：显存锁 810（SRBMiner 作者建议）")}</button></div>`}
+    <div class="f"><label>${tr("名称")}</label><input id="o_name" value="${esc(o.name)}" placeholder="${esc(tr("例如：3060-12G Pearl"))}"></div>
+    <div class="frow">${fld('cclock',tr("核心锁频 MHz"),tr("如 1500 或 1680 1560 1560"))}${fld('mclock',tr("显存锁频 MHz"),tr("如 810"))}</div>
+    <div class="frow">${fld('coffset',tr("核心偏移 MHz"),tr("如 -200"))}${fld('moffset',tr("显存偏移 MHz"),tr("如 1000"))}</div>
+    <div class="frow">${fld('plimit',tr("功耗墙 W"),tr("如 120"))}${fld('fan',tr("风扇 %"),tr("如 70，留空=自动"))}</div>
+    <div class="f"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="o_reset" ${+o.reset?'checked':''}> ${tr("启动矿工时先重置为默认值（--gpu-reset-oc，推荐）")}</label></div>
+    <div class="f"><label>${tr("额外 OC 参数")}</label><input id="o_extra" class="mono" value="${esc(o.extra)}" placeholder="${esc(tr("例如 --oc-delay 5"))}"></div>`,
+    async()=>{ const b={id:o.id}; ['name','cclock','mclock','coffset','moffset','plimit','fan','reset','extra'].forEach(k=>b[k]=val('o_'+k)); if(!b.name) return toast(tr("请填写名称"),'err'); await act('oc/save',b,tr("已保存")); closeModal(); refresh(true); });
 }
 
 /* ---------------------------------------------------------- 定时任务 */
 function vSched(){
-  const rows=S.st.schedules.map(s=>`<tr><td><b class="mono">${esc(s.at)}</b></td><td>${(s.days||'').length===7?'每天':[...s.days].map(d=>'周'+DAYN[d]).join(' ')}</td><td>${ACT[s.action]||s.action}</td><td>${esc(rname(s.target))}</td><td>${esc(s.note||'')}</td>
-    <td>${+s.enabled?'<span class="ok">启用</span>':'<span class="dim">停用</span>'}</td><td class="muted">${esc(s.last_fire||'—')}</td>
-    <td style="white-space:nowrap"><button class="btn sm" onclick="editSched(${s.id})">编辑</button> <button class="btn sm danger" onclick="delRow('schedule',${s.id},'${esc(s.at)} ${ACT[s.action]}')">删除</button></td></tr>`).join('');
-  return `<div class="toolbar"><h2>定时任务</h2><span class="muted">时区：${esc(S.st.settings.tz)}</span><span class="sp"></span>
-    <button class="btn" onclick="tplDaytime()">⚡ 模板：白天挖矿（开机 + 关机）</button><button class="btn primary" onclick="editSched()">＋ 新建任务</button></div>
-   <div class="tbl"><table><tr><th>时间</th><th>重复</th><th>动作</th><th>目标</th><th>备注</th><th>状态</th><th>上次执行</th><th></th></tr>${rows||'<tr><td colspan="8" class="empty">还没有定时任务</td></tr>'}</table></div>
-   <div class="note" style="margin-top:14px"><b>定时开机原理：</b>机器关机后 Agent 不在运行，所以“开机”靠两层保障：① 面板把下一次开机时间提前下发，矿机用 <span class="mono">rtcwake</span> 写进主板 RTC 闹钟，到点主板自己通电（主方案，不依赖网络）；② 到点时面板再让同一局域网里另一台在线矿机发 WOL 唤醒包（兜底）。<br>
-   如果 BIOS 里已经设置了“定时开机”，两者可以并存。少数主板需在 BIOS 中开启 <span class="mono">Resume by RTC Alarm / Wake on RTC</span>（设为 By OS）和 <span class="mono">Wake on LAN</span>。</div>`;
+  const rows=S.st.schedules.map(s=>`<tr><td><b class="mono">${esc(s.at)}</b></td><td>${(s.days||'').length===7?tr("每天"):[...s.days].map(d=>tr("周")+DAYN[d]).join(' ')}</td><td>${ACT[s.action]||s.action}</td><td>${esc(rname(s.target))}</td><td>${esc(s.note||'')}</td>
+    <td>${+s.enabled?`<span class="ok">${tr("启用")}</span>`:`<span class="dim">${tr("停用")}</span>`}</td><td class="muted">${esc(s.last_fire||'—')}</td>
+    <td style="white-space:nowrap"><button class="btn sm" onclick="editSched(${s.id})">${tr("编辑")}</button> <button class="btn sm danger" onclick="delRow('schedule',${s.id},'${esc(s.at)} ${ACT[s.action]}')">${tr("删除")}</button></td></tr>`).join('');
+  return `<div class="toolbar"><h2>${tr("定时任务")}</h2><span class="muted">${tr("时区：{0}", [esc(S.st.settings.tz)])}</span><span class="sp"></span>
+    <button class="btn" onclick="tplDaytime()">${tr("⚡ 模板：白天挖矿（开机 + 关机）")}</button><button class="btn primary" onclick="editSched()">${tr("＋ 新建任务")}</button></div>
+   <div class="tbl"><table><tr><th>${tr("时间")}</th><th>${tr("重复")}</th><th>${tr("动作")}</th><th>${tr("目标")}</th><th>${tr("备注")}</th><th>${tr("状态")}</th><th>${tr("上次执行")}</th><th></th></tr>${rows||`<tr><td colspan="8" class="empty">${tr("还没有定时任务")}</td></tr>`}</table></div>
+   <div class="note" style="margin-top:14px"><b>${tr("定时开机原理：")}</b>${tr("机器关机后 Agent 不在运行，所以“开机”靠两层保障：① 面板把下一次开机时间提前下发，矿机用")} <span class="mono">rtcwake</span> ${tr("写进主板 RTC 闹钟，到点主板自己通电（主方案，不依赖网络）；② 到点时面板再让同一局域网里另一台在线矿机发 WOL 唤醒包（兜底）。")}<br>
+   ${tr("如果 BIOS 里已经设置了“定时开机”，两者可以并存。少数主板需在 BIOS 中开启")} <span class="mono">Resume by RTC Alarm / Wake on RTC</span>${tr("（设为 By OS）和")} <span class="mono">Wake on LAN</span>。</div>`;
 }
 function editSched(id){
   const s=Object.assign({target:'*',action:'start_miner',at:'08:00',days:'1234567',enabled:1}, id?S.st.schedules.find(x=>x.id===id):{});
-  const ro=['<option value="*">全部矿机</option>'].concat(S.st.rigs.map(r=>`<option value="${esc(r.id)}" ${r.id===s.target?'selected':''}>${esc(r.name)}</option>`)).join('');
+  const ro=[`<option value="*">${tr("全部矿机")}</option>`].concat(S.st.rigs.map(r=>`<option value="${esc(r.id)}" ${r.id===s.target?'selected':''}>${esc(r.name)}</option>`)).join('');
   const ao=['poweron','shutdown','start_miner','stop_miner','restart_miner','reboot'].map(a=>`<option value="${a}" ${a===s.action?'selected':''}>${ACT[a]}</option>`).join('');
-  openModal(id?'编辑定时任务':'新建定时任务', `
-    <div class="frow"><div class="f"><label>时间（${esc(S.st.settings.tz)}）</label><input type="time" id="s_at" value="${esc(s.at)}"></div>
-    <div class="f"><label>动作</label><select id="s_action">${ao}</select></div></div>
-    <div class="f"><label>目标</label><select id="s_target">${ro}</select></div>
-    <div class="f"><label>重复</label><div class="days">${[1,2,3,4,5,6,7].map(d=>`<label><input type="checkbox" class="sday" value="${d}" ${(s.days||'').includes(d)?'checked':''}>周${DAYN[d]}</label>`).join('')}</div></div>
-    <div class="f"><label>备注</label><input id="s_note" value="${esc(s.note||'')}"></div>
-    <div class="f"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="s_enabled" ${+s.enabled?'checked':''}> 启用</label></div>`,
-    async()=>{ const days=$$('.sday').filter(c=>c.checked).map(c=>c.value).join(''); if(!days) return toast('至少选一天','err');
-      await act('schedule/save',{id:s.id,at:val('s_at'),action:val('s_action'),target:val('s_target'),days,note:val('s_note'),enabled:val('s_enabled')},'已保存'); closeModal(); refresh(true); });
+  openModal(id?tr("编辑定时任务"):tr("新建定时任务"), `
+    <div class="frow"><div class="f"><label>${tr("时间（{0}）", [esc(S.st.settings.tz)])}</label><input type="time" id="s_at" value="${esc(s.at)}"></div>
+    <div class="f"><label>${tr("动作")}</label><select id="s_action">${ao}</select></div></div>
+    <div class="f"><label>${tr("目标")}</label><select id="s_target">${ro}</select></div>
+    <div class="f"><label>${tr("重复")}</label><div class="days">${[1,2,3,4,5,6,7].map(d=>`<label><input type="checkbox" class="sday" value="${d}" ${(s.days||'').includes(d)?'checked':''}>${tr("周{0}", [DAYN[d]])}</label>`).join('')}</div></div>
+    <div class="f"><label>${tr("备注")}</label><input id="s_note" value="${esc(s.note||'')}"></div>
+    <div class="f"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="s_enabled" ${+s.enabled?'checked':''}> ${tr("启用")}</label></div>`,
+    async()=>{ const days=$$('.sday').filter(c=>c.checked).map(c=>c.value).join(''); if(!days) return toast(tr("至少选一天"),'err');
+      await act('schedule/save',{id:s.id,at:val('s_at'),action:val('s_action'),target:val('s_target'),days,note:val('s_note'),enabled:val('s_enabled')},tr("已保存")); closeModal(); refresh(true); });
 }
 function tplDaytime(){
-  openModal('模板：白天挖矿', `<div class="frow"><div class="f"><label>开机时间</label><input type="time" id="t_on" value="11:00"></div><div class="f"><label>关机时间</label><input type="time" id="t_off" value="18:00"></div></div>
-    <div class="hint muted">将为【全部矿机】创建“每天开机 + 每天关机”两条任务。矿机开机后会按“期望状态”自动恢复挖矿。</div>`,
-    async()=>{ await api('schedule/save',{at:val('t_on'),action:'poweron',target:'*',days:'1234567',enabled:1,note:'白天挖矿'}); await api('schedule/save',{at:val('t_off'),action:'shutdown',target:'*',days:'1234567',enabled:1,note:'白天挖矿'}); toast('已创建','okk'); closeModal(); refresh(true); }, '创建');
+  openModal(tr("模板：白天挖矿"), `<div class="frow"><div class="f"><label>${tr("开机时间")}</label><input type="time" id="t_on" value="11:00"></div><div class="f"><label>${tr("关机时间")}</label><input type="time" id="t_off" value="18:00"></div></div>
+    <div class="hint muted">${tr("将为【全部矿机】创建“每天开机 + 每天关机”两条任务。矿机开机后会按“期望状态”自动恢复挖矿。")}</div>`,
+    async()=>{ await api('schedule/save',{at:val('t_on'),action:'poweron',target:'*',days:'1234567',enabled:1,note:tr("白天挖矿")}); await api('schedule/save',{at:val('t_off'),action:'shutdown',target:'*',days:'1234567',enabled:1,note:tr("白天挖矿")}); toast(tr("已创建"),'okk'); closeModal(); refresh(true); }, tr("创建"));
 }
 
 /* ---------------------------------------------------------- 事件 */
 function evTable(evs, withRig){
-  if(!evs||!evs.length) return '<div class="empty">暂无事件</div>';
-  return `<table>${evs.map(e=>`<tr><td class="muted" style="white-space:nowrap;width:150px">${tm(e.ts)}</td>${withRig?`<td style="white-space:nowrap">${esc(e.rig_name||e.rig_id||'—')}</td>`:''}<td><span class="lvl ${esc(e.level)}">${{info:'信息',warn:'警告',error:'严重'}[e.level]||e.level}</span>${esc(e.msg)}</td></tr>`).join('')}</table>`;
+  if(!evs||!evs.length) return `<div class="empty">${tr("暂无事件")}</div>`;
+  return `<table>${evs.map(e=>`<tr><td class="muted" style="white-space:nowrap;width:150px">${tm(e.ts)}</td>${withRig?`<td style="white-space:nowrap">${esc(e.rig_name||e.rig_id||'—')}</td>`:''}<td><span class="lvl ${esc(e.level)}">${{info:tr("信息"),warn:tr("警告"),error:tr("严重")}[e.level]||e.level}</span>${esc(e.msg)}</td></tr>`).join('')}</table>`;
 }
 async function loadEvents(){ try{ const j=await api('events'); const b=$('#evbox'); if(b) b.innerHTML=evTable(j.events,true); }catch(e){} }
 
 /* ---------------------------------------------------------- 设置 */
 function vPasskeys(){
-  return `<div class="card"><h2 style="margin-bottom:10px">Passkey 通行密钥</h2>
-    <p class="muted" style="font-size:13px">用指纹、面容、设备 PIN 或安全密钥登录。密码登录仍可用于恢复。</p>
-    <div id="pkStatus" class="login-hint" role="status">正在读取 Passkey 状态…</div>
-    <div class="f"><label for="pkName">设备名称</label><input id="pkName" maxlength="64" placeholder="例如：我的 iPhone / MacBook"></div>
-    <div class="f"><label for="pkPassword">当前管理员密码（绑定时确认）</label><input id="pkPassword" type="password" autocomplete="current-password" maxlength="128"></div>
-    <button class="btn primary" id="pkAdd" onclick="registerPasskey()" disabled>添加 Passkey</button>
+  return `<div class="card"><h2 style="margin-bottom:10px">${tr("Passkey 通行密钥")}</h2>
+    <p class="muted" style="font-size:13px">${tr("用指纹、面容、设备 PIN 或安全密钥登录。密码登录仍可用于恢复。")}</p>
+    <div id="pkStatus" class="login-hint" role="status">${tr("正在读取 Passkey 状态…")}</div>
+    <div class="f"><label for="pkName">${tr("设备名称")}</label><input id="pkName" maxlength="64" placeholder="${esc(tr("例如：我的 iPhone / MacBook"))}"></div>
+    <div class="f"><label for="pkPassword">${tr("当前管理员密码（绑定时确认）")}</label><input id="pkPassword" type="password" autocomplete="current-password" maxlength="128"></div>
+    <button class="btn primary" id="pkAdd" onclick="registerPasskey()" disabled>${tr("添加 Passkey")}</button>
     <div id="pkList" style="margin-top:14px"></div></div>`;
 }
 async function loadPasskeySettings(){
@@ -902,17 +918,17 @@ async function loadPasskeySettings(){
     const [status,data]=await Promise.all([api('passkey/status'),api('passkey/list')]);
     const box=$('#pkList'); if(!box||S.tab!=='settings') return;
     const reason=passkeyReason(status);
-    $('#pkStatus').textContent=reason||('绑定域名：'+new URL(status.origin).hostname+'。添加时请在设备上完成身份验证。');
+    $('#pkStatus').textContent=reason||(tr("绑定域名：")+new URL(status.origin).hostname+tr("。添加时请在设备上完成身份验证。"));
     $('#pkAdd').disabled=!!reason;
     box.replaceChildren();
-    if(!data.passkeys.length){ const empty=document.createElement('p'); empty.className='muted'; empty.textContent='还没有绑定 Passkey。'; box.appendChild(empty); }
+    if(!data.passkeys.length){ const empty=document.createElement('p'); empty.className='muted'; empty.textContent=tr("还没有绑定 Passkey。"); box.appendChild(empty); }
     data.passkeys.forEach(key=>{
       const row=document.createElement('div'); row.className='passkey-entry';
       const info=document.createElement('div'), name=document.createElement('b'), detail=document.createElement('small');
       name.textContent=key.name;
-      detail.textContent=key.rp_id+' · 添加于 '+tm(key.created)+' · '+(key.last_used?'最近使用 '+ago(key.last_used):'尚未使用');
+      detail.textContent=key.rp_id+tr(" · 添加于 ")+tm(key.created)+' · '+(key.last_used?tr("最近使用 ")+ago(key.last_used):tr("尚未使用"));
       info.append(name,detail);
-      const remove=document.createElement('button'); remove.className='btn sm danger'; remove.textContent='移除';
+      const remove=document.createElement('button'); remove.className='btn sm danger'; remove.textContent=tr("移除");
       remove.onclick=()=>removePasskey(key.id,key.name);
       row.append(info,remove); box.appendChild(row);
     });
@@ -921,26 +937,26 @@ async function loadPasskeySettings(){
 async function registerPasskey(){
   const button=$('#pkAdd'); if(!button||button.disabled) return;
   const name=$('#pkName').value.trim(), password=$('#pkPassword').value;
-  if(!password) return toast('请填写当前管理员密码以确认绑定','err');
-  button.disabled=true; button.textContent='等待设备验证…';
+  if(!password) return toast(tr("请填写当前管理员密码以确认绑定"),'err');
+  button.disabled=true; button.textContent=tr("等待设备验证…");
   try{
     const data=await api('passkey/register/options',{name,current_password:password});
     $('#pkPassword').value='';
     const credential=await navigator.credentials.create({publicKey:passkeyOptions(data.options,true)});
-    await act('passkey/register/verify',{challenge_id:data.challenge_id,credential:passkeyResponse(credential)},'Passkey 已绑定');
+    await act('passkey/register/verify',{challenge_id:data.challenge_id,credential:passkeyResponse(credential)},tr("Passkey 已绑定"));
     if($('#pkName')) $('#pkName').value='';
   }catch(e){ toast(passkeyError(e),'err'); }
-  finally{ button.textContent='添加 Passkey'; if($('#pkPassword')) $('#pkPassword').value=''; await loadPasskeySettings(); }
+  finally{ button.textContent=tr("添加 Passkey"); if($('#pkPassword')) $('#pkPassword').value=''; await loadPasskeySettings(); }
 }
 function removePasskey(id,name){
-  openModal('移除 Passkey',`<p>移除「${esc(name)}」后，此凭据无法继续登录，其他设备的登录会话也会撤销。若仍有钱包授权，请先在 PRL 钱包页撤销。</p>
-    <div class="f"><label for="pkRemovePassword">请输入当前管理员密码确认</label><input id="pkRemovePassword" type="password" autocomplete="current-password" maxlength="128"></div>`,
+  openModal(tr("移除 Passkey"),`<p>${tr("移除「{0}」后，此凭据无法继续登录，其他设备的登录会话也会撤销。若仍有钱包授权，请先在 PRL 钱包页撤销。", [esc(name)])}</p>
+    <div class="f"><label for="pkRemovePassword">${tr("请输入当前管理员密码确认")}</label><input id="pkRemovePassword" type="password" autocomplete="current-password" maxlength="128"></div>`,
     async()=>{
       const password=$('#pkRemovePassword').value;
-      if(!password) return toast('请填写当前管理员密码','err');
-      await act('passkey/delete',{id,current_password:password},'Passkey 已移除');
+      if(!password) return toast(tr("请填写当前管理员密码"),'err');
+      await act('passkey/delete',{id,current_password:password},tr("Passkey 已移除"));
       closeModal(); await loadPasskeySettings();
-    },'确认移除');
+    },tr("确认移除"));
 }
 function vSettings(){
   const s=S.st.settings, url=(s.public_url||location.origin).replace(/\/$/,'');
@@ -949,90 +965,91 @@ function vSettings(){
   const winCmd=`.\\install.ps1 -Server ${psQuote(url)} -FarmKey ${psQuote(s.farm_key)} -Rig 'win-rig-01'`;
   const inp=(k,l,h,t)=>`<div class="f"><label>${l}</label><input id="g_${k}" type="${t||'text'}" value="${esc(s[k])}">${h?`<div class="hint">${h}</div>`:''}</div>`;
   return `<div class="grid2">
-   <div class="card" style="grid-column:1/-1"><h2>添加矿机</h2><p class="muted">在每台 Ubuntu 矿机上用 root 执行下面这一行（自动装 SRBMiner + Agent + 开机自启）。末尾可再加一个矿机名，不加则用主机名。</p>
+   <div class="card" style="grid-column:1/-1"><h2>${tr("添加矿机")}</h2><p class="muted">${tr("在每台 Ubuntu 矿机上用 root 执行下面这一行（自动装 SRBMiner + Agent + 开机自启）。末尾可再加一个矿机名，不加则用主机名。")}</p>
      <div class="preview" id="icmd">${esc(cmd)}</div>
-     <h3 style="margin-top:18px">Windows 矿机</h3><p class="muted">下载并解压 Windows x64 安装包，在管理员 PowerShell 中执行下面的命令。Agent 作为 Windows 服务运行；请另行安装 Windows 版矿工及其 DLL，然后分配飞行表。</p>
-     ${s.windows_agent_available?'<p><a class="btn" href="/dl/windows-agent.zip">下载 Windows x64 Agent</a> <a href="/dl/windows-agent.zip.sha256">SHA-256</a></p>':'<p class="muted">服务器尚未上传 Windows 安装包，请从项目的 Windows agent 构建产物获取。</p>'}
+     <h3 style="margin-top:18px">${tr("Windows 矿机")}</h3><p class="muted">${tr("下载并解压 Windows x64 安装包，在管理员 PowerShell 中执行下面的命令。Agent 作为 Windows 服务运行；请另行安装 Windows 版矿工及其 DLL，然后分配飞行表。")}</p>
+     ${s.windows_agent_available?`<p><a class="btn" href="/dl/windows-agent.zip">${tr("下载 Windows x64 Agent")}</a> <a href="/dl/windows-agent.zip.sha256">SHA-256</a></p>`:`<p class="muted">${tr("服务器尚未上传 Windows 安装包，请从项目的 Windows agent 构建产物获取。")}</p>`}
      <div class="preview">${esc(winCmd)}</div>
-     <div class="toolbar" style="margin-top:10px"><button class="btn primary" onclick="copyCmd()">复制命令</button><button class="btn danger" onclick="rotateKey()">更换 Farm Key</button><span class="muted" style="font-size:12px">更换后所有矿机需重新执行安装命令</span></div></div>
-   <div class="card"><h2 style="margin-bottom:12px">基础</h2>
-     ${inp('tz','时区（定时任务按此时区执行）','例如 Asia/Shanghai、America/New_York')}
-     ${inp('public_url','面板对外地址（生成安装命令用）','矿机访问面板用的地址，如 http://192.168.1.10:8800 或 https://miner.你的域名.com；留空=当前浏览器地址')}
-     <button class="btn primary" onclick="saveSet(['tz','public_url'])">保存</button></div>
-   <div class="card"><h2 style="margin-bottom:12px">安全入口</h2>
-     <div class="f"><label>面板地址后缀</label><input id="g_entrance" class="mono" value="${esc(s.entrance||'')}" placeholder="例如 a7k2m9x4q1，留空 = 关闭">
-       <div class="hint">设置后面板只能通过 <span class="mono">${esc(location.origin)}/后缀/</span> 打开，其它地址一律 404，扫描器找不到登录页。矿机上报和安装命令不受影响。</div></div>
-     <div class="toolbar"><button class="btn primary" onclick="saveEntrance()">保存</button><button class="btn" onclick="$('#g_entrance').value=Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b=>b.toString(36).padStart(2,'0')).join('').slice(0,14)">随机生成</button></div>
-     <div class="hint">当前地址：<span class="mono">${esc(location.origin+BASE)}</span>　忘记后缀：在服务器执行 <span class="mono">python3 /opt/minerhub-server/server.py info</span></div></div>
-   <div class="card"><h2 style="margin-bottom:12px">看门狗 / 保护</h2>
-     <div class="frow">${inp('temp_crit','超温停机 °C','任一卡达到即停止挖矿','number')}${inp('temp_resume','恢复温度 °C','降到以下自动恢复','number')}</div>
-     <div class="frow">${inp('wd_zero_min','零算力 N 分钟重启矿工','','number')}${inp('wd_max_restarts','1 小时内重启矿工 N 次后重启系统','','number')}</div>
-     <div class="f"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="g_wd_reboot" ${s.wd_reboot==='1'?'checked':''}> 允许看门狗自动重启系统（零算力 / 掉卡，每台每天最多 3 次）</label></div>
-     <button class="btn primary" onclick="saveSet(['temp_crit','temp_resume','wd_zero_min','wd_max_restarts','wd_reboot'])">保存</button></div>
+     <div class="toolbar" style="margin-top:10px"><button class="btn primary" onclick="copyCmd()">${tr("复制命令")}</button><button class="btn danger" onclick="rotateKey()">${tr("更换 Farm Key")}</button><span class="muted" style="font-size:12px">${tr("更换后所有矿机需重新执行安装命令")}</span></div></div>
+   <div class="card"><h2 style="margin-bottom:12px">${tr("基础")}</h2>
+     ${inp('tz',tr("时区（定时任务按此时区执行）"),tr("例如 Asia/Shanghai、America/New_York"))}
+     ${inp('public_url',tr("面板对外地址（生成安装命令用）"),tr("矿机访问面板用的地址，如 http://192.168.1.10:8800 或 https://miner.你的域名.com；留空=当前浏览器地址"))}
+     <button class="btn primary" onclick="saveSet(['tz','public_url'])">${tr("保存")}</button></div>
+   <div class="card"><h2 style="margin-bottom:12px">${tr("安全入口")}</h2>
+     <div class="f"><label>${tr("面板地址后缀")}</label><input id="g_entrance" class="mono" value="${esc(s.entrance||'')}" placeholder="${esc(tr("例如 a7k2m9x4q1，留空 = 关闭"))}">
+       <div class="hint">${tr("设置后面板只能通过")} <span class="mono">${tr("{0}/后缀/", [esc(location.origin)])}</span> ${tr("打开，其它地址一律 404，扫描器找不到登录页。矿机上报和安装命令不受影响。")}</div></div>
+     <div class="toolbar"><button class="btn primary" onclick="saveEntrance()">${tr("保存")}</button><button class="btn" onclick="$('#g_entrance').value=Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b=>b.toString(36).padStart(2,'0')).join('').slice(0,14)">${tr("随机生成")}</button></div>
+     <div class="hint">${tr("当前地址：")}<span class="mono">${esc(location.origin+BASE)}</span>　${tr("忘记后缀：在服务器执行")} <span class="mono">python3 /opt/minerhub-server/server.py info</span></div></div>
+   <div class="card"><h2 style="margin-bottom:12px">${tr("看门狗 / 保护")}</h2>
+     <div class="frow">${inp('temp_crit',tr("超温停机 °C"),tr("任一卡达到即停止挖矿"),'number')}${inp('temp_resume',tr("恢复温度 °C"),tr("降到以下自动恢复"),'number')}</div>
+     <div class="frow">${inp('wd_zero_min',tr("零算力 N 分钟重启矿工"),'','number')}${inp('wd_max_restarts',tr("1 小时内重启矿工 N 次后重启系统"),'','number')}</div>
+     <div class="f"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="g_wd_reboot" ${s.wd_reboot==='1'?'checked':''}> ${tr("允许看门狗自动重启系统（零算力 / 掉卡，每台每天最多 3 次）")}</label></div>
+     <button class="btn primary" onclick="saveSet(['temp_crit','temp_resume','wd_zero_min','wd_max_restarts','wd_reboot'])">${tr("保存")}</button></div>
    ${vPasskeys()}
    ${vTelegram(s, inp)}
-   <div class="card"><h2 style="margin-bottom:12px">修改管理员密码</h2>
-     <div class="f"><label for="g_current_pw">当前密码</label><input id="g_current_pw" type="password" autocomplete="current-password" maxlength="128"></div>
-     <div class="f"><label for="g_pw">新密码（12～128 位）</label><input id="g_pw" type="password" autocomplete="new-password" minlength="12" maxlength="128"></div>
-     <button class="btn primary" onclick="changePw()">修改</button></div></div>`;
+   <div class="card"><h2 style="margin-bottom:12px">${tr("修改管理员密码")}</h2>
+     <div class="f"><label for="g_current_pw">${tr("当前密码")}</label><input id="g_current_pw" type="password" autocomplete="current-password" maxlength="128"></div>
+     <div class="f"><label for="g_pw">${tr("新密码（12～128 位）")}</label><input id="g_pw" type="password" autocomplete="new-password" minlength="12" maxlength="128"></div>
+     <button class="btn primary" onclick="changePw()">${tr("修改")}</button></div></div>`;
 }
-const TG_EV=[['alert_offline','矿机意外离线','计划内关机/重启不报；恢复在线时再通知'],['tg_ev_online','恢复在线 / 新矿机接入',''],
-  ['tg_ev_temp','超温停机 / 降温恢复',''],['tg_ev_gpu','掉卡 / 单卡算力为 0','某张卡 5 分钟没算力'],['tg_ev_watchdog','看门狗动作 / 矿工崩溃','自动重启矿工、重启系统'],
-  ['tg_ev_hsdrop','算力明显下降','近 5 分钟比之前 1 小时平均低于设定比例'],['tg_ev_sched','定时任务结果','执行了几台；定时开机 6 分钟后检查是否全部上线'],['tg_ev_other','其它警告','']];
+const TG_EV=[['alert_offline',tr("矿机意外离线"),tr("计划内关机/重启不报；恢复在线时再通知")],['tg_ev_online',tr("恢复在线 / 新矿机接入"),''],
+  ['tg_ev_temp',tr("超温停机 / 降温恢复"),''],['tg_ev_gpu',tr("掉卡 / 单卡算力为 0"),tr("某张卡 5 分钟没算力")],['tg_ev_watchdog',tr("看门狗动作 / 矿工崩溃"),tr("自动重启矿工、重启系统")],
+  ['tg_ev_hsdrop',tr("算力明显下降"),tr("近 5 分钟比之前 1 小时平均低于设定比例")],['tg_ev_sched',tr("定时任务结果"),tr("执行了几台；定时开机 6 分钟后检查是否全部上线")],['tg_ev_other',tr("其它警告"),'']];
 const TG_KEYS=['tg_token','tg_chat','tg_api',...TG_EV.map(e=>e[0]),'hs_drop_pct','tg_daily','tg_daily_at','tg_report_hours','tg_bot_cmds'];
 function vTelegram(s, inp){
   const chk=(k,l,hint)=>`<label style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;cursor:pointer"><input type="checkbox" id="g_${k}" ${s[k]==='1'?'checked':''} style="margin-top:3px"><span>${l}${hint?`<br><span class="dim" style="font-size:12px">${hint}</span>`:''}</span></label>`;
   setTimeout(loadTgInfo, 50);
-  return `<div class="card" style="grid-column:1/-1"><div class="toolbar" style="margin-bottom:6px"><h2>Telegram 通知 / 机器人</h2><span id="tgState" class="muted" style="font-size:12.5px"></span></div>
+  return `<div class="card" style="grid-column:1/-1"><div class="toolbar" style="margin-bottom:6px"><h2>${tr("Telegram 通知 / 机器人")}</h2><span id="tgState" class="muted" style="font-size:12.5px"></span></div>
    <div class="grid2">
     <div>
-     <div class="note" style="font-size:12.5px">① Telegram 里找 <b>@BotFather</b> 发 <span class="mono">/newbot</span>，拿到 Bot Token 填下面并保存<br>② 打开你的机器人点 <b>Start</b>（或把它拉进群发 <span class="mono">/start</span>）<br>③ 点「获取 Chat ID」自动填入 → 保存 → 发送测试</div>
-     ${inp('tg_token','Bot Token','形如 123456789:AAH...')}
-     <div class="f"><label>Chat ID</label><div class="toolbar" style="margin:0;flex-wrap:nowrap"><input id="g_tg_chat" value="${esc(s.tg_chat)}" placeholder="个人是正数，群组是 -100 开头"><button class="btn" onclick="detectChat()">获取 Chat ID</button></div><div id="tgChats"></div></div>
-     ${inp('tg_api','API 地址（可选）','留空 = https://api.telegram.org；服务器访问不了 Telegram 时可填反代地址')}
-     <div class="frow"><div class="f"><label>每日日报</label>${chk('tg_daily','每天推送日报','平均算力、挖矿时长、耗电、最高温、警告数')}<input id="g_tg_daily_at" type="time" value="${esc(s.tg_daily_at||'09:00')}"></div>
-      <div class="f"><label>定时播报矿场状态</label><input id="g_tg_report_hours" type="number" min="0" value="${esc(s.tg_report_hours||'0')}"><div class="hint">每 N 小时推送一次状态，0 = 关闭</div></div></div>
+     <div class="note" style="font-size:12.5px">${tr("① Telegram 里找")} <b>@BotFather</b> ${tr("发")} <span class="mono">/newbot</span>${tr("，拿到 Bot Token 填下面并保存")}<br>${tr("② 打开你的机器人点")} <b>Start</b>${tr("（或把它拉进群发")} <span class="mono">/start</span>）<br>${tr("③ 点「获取 Chat ID」自动填入 → 保存 → 发送测试")}</div>
+     ${inp('tg_token','Bot Token',tr("形如 123456789:AAH..."))}
+     <div class="f"><label>Chat ID</label><div class="toolbar" style="margin:0;flex-wrap:nowrap"><input id="g_tg_chat" value="${esc(s.tg_chat)}" placeholder="${esc(tr("个人是正数，群组是 -100 开头"))}"><button class="btn" onclick="detectChat()">${tr("获取 Chat ID")}</button></div><div id="tgChats"></div></div>
+     ${inp('tg_api',tr("API 地址（可选）"),tr("留空 = https://api.telegram.org；服务器访问不了 Telegram 时可填反代地址"))}
+     <div class="frow"><div class="f"><label>${tr("每日日报")}</label>${chk('tg_daily',tr("每天推送日报"),tr("平均算力、挖矿时长、耗电、最高温、警告数"))}<input id="g_tg_daily_at" type="time" value="${esc(s.tg_daily_at||'09:00')}"></div>
+      <div class="f"><label>${tr("定时播报矿场状态")}</label><input id="g_tg_report_hours" type="number" min="0" value="${esc(s.tg_report_hours||'0')}"><div class="hint">${tr("每 N 小时推送一次状态，0 = 关闭")}</div></div></div>
     </div>
     <div>
-     <div class="f"><label>推送哪些通知</label>${TG_EV.map(e=>chk(...e)).join('')}</div>
-     <div class="f"><label>算力下降报警阈值 %</label><input id="g_hs_drop_pct" type="number" min="5" max="95" value="${esc(s.hs_drop_pct||'30')}"></div>
-     ${chk('tg_bot_cmds','允许机器人命令（查状态 / 启停 / 重启 / 关机）','只响应上面 Chat ID 的会话；重启和关机需在 Telegram 里二次确认')}
-     <div class="dim mono" style="font-size:12px;line-height:1.7">/status /rig 名字 /report /mine /stop /restart /reboot /shutdown /wake（名字或 all）/mute 小时 /unmute</div>
+     <div class="f"><label>${tr("推送哪些通知")}</label>${TG_EV.map(e=>chk(...e)).join('')}</div>
+     <div class="f"><label>${tr("算力下降报警阈值 %")}</label><input id="g_hs_drop_pct" type="number" min="5" max="95" value="${esc(s.hs_drop_pct||'30')}"></div>
+     ${chk('tg_bot_cmds',tr("允许机器人命令（查状态 / 启停 / 重启 / 关机）"),tr("只响应上面 Chat ID 的会话；重启和关机需在 Telegram 里二次确认"))}
+     <div class="dim mono" style="font-size:12px;line-height:1.7">${tr("/status /rig 名字 /report /mine /stop /restart /reboot /shutdown /wake（名字或 all）/mute 小时 /unmute")}</div>
     </div>
    </div>
-   <div class="toolbar" style="margin-top:14px"><button class="btn primary" onclick="saveSet(TG_KEYS)">保存</button><button class="btn" onclick="act('settings/test_tg',{})">发送测试</button>
-    <button class="btn" onclick="act('settings/tg_status_now',{})">推送当前状态</button><button class="btn" onclick="act('settings/tg_status_now',{daily:1})">推送状态 + 日报</button><span id="tgMute"></span></div></div>`;
+   <div class="toolbar" style="margin-top:14px"><button class="btn primary" onclick="saveSet(TG_KEYS)">${tr("保存")}</button><button class="btn" onclick="act('settings/test_tg',{})">${tr("发送测试")}</button>
+    <button class="btn" onclick="act('settings/tg_status_now',{})">${tr("推送当前状态")}</button><button class="btn" onclick="act('settings/tg_status_now',{daily:1})">${tr("推送状态 + 日报")}</button><span id="tgMute"></span></div></div>`;
 }
 async function loadTgInfo(){
   try{ const j=await api('settings/tg_info'); const st=j.status, el=$('#tgState'); if(!el) return;
-    el.innerHTML = !S.st.settings.tg_token ? '未配置' : (st.bot?`机器人 <b>@${esc(st.bot)}</b> 已连接`:'正在连接机器人…') + (st.ok===false?` · <span class="bad">最近发送失败：${esc(st.err)}</span>`:st.ok?' · <span class="ok">推送正常</span>':'');
-    $('#tgMute').innerHTML = j.muted?`<span class="warn">🔕 已静音至 ${tm(j.mute_until)}</span> <button class="btn sm" onclick="act('settings/tg_unmute',{}).then(loadTgInfo)">取消静音</button>`:'';
+    el.innerHTML = !S.st.settings.tg_token ? tr("未配置") : (st.bot?`${tr("机器人")} <b>@${esc(st.bot)}</b> ${tr("已连接")}`:tr("正在连接机器人…")) + (st.ok===false?` · <span class="bad">${tr("最近发送失败：{0}", [esc(st.err)])}</span>`:st.ok?` · <span class="ok">${tr("推送正常")}</span>`:'');
+    $('#tgMute').innerHTML = j.muted?`<span class="warn">${tr("🔕 已静音至 {0}", [tm(j.mute_until)])}</span> <button class="btn sm" onclick="act('settings/tg_unmute',{}).then(loadTgInfo)">${tr("取消静音")}</button>`:'';
     return j;
   }catch(e){}
 }
 async function detectChat(){
   const j=await loadTgInfo(); const box=$('#tgChats'); if(!j) return;
-  if(!S.st.settings.tg_token){ box.innerHTML='<div class="hint warn">请先填写 Bot Token 并点【保存】</div>'; return; }
-  if(!j.chats.length){ box.innerHTML='<div class="hint warn">还没收到消息：请在 Telegram 里给机器人发 /start，几秒后再点一次</div>'; return; }
-  box.innerHTML='<div class="hint">点击选择：</div>'+j.chats.map(c=>`<button class="btn sm" style="margin:4px 4px 0 0" onclick="$('#g_tg_chat').value='${esc(c.id)}'">${esc(c.title||c.type)} · <span class="mono">${esc(c.id)}</span></button>`).join('');
+  if(!S.st.settings.tg_token){ box.innerHTML=`<div class="hint warn">${tr("请先填写 Bot Token 并点【保存】")}</div>`; return; }
+  if(!j.chats.length){ box.innerHTML=`<div class="hint warn">${tr("还没收到消息：请在 Telegram 里给机器人发 /start，几秒后再点一次")}</div>`; return; }
+  box.innerHTML=`<div class="hint">${tr("点击选择：")}</div>`+j.chats.map(c=>`<button class="btn sm" style="margin:4px 4px 0 0" onclick="$('#g_tg_chat').value='${esc(c.id)}'">${esc(c.title||c.type)} · <span class="mono">${esc(c.id)}</span></button>`).join('');
 }
-function copyCmd(){ const t=$('#icmd').textContent; (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('已复制','okk')).catch(()=>{ const r=document.createRange(); r.selectNode($('#icmd')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('请按 Ctrl+C 复制'); }); }
-async function rotateKey(){ if(!confirm('更换 Farm Key 后，所有矿机都会断开，需重新执行安装命令。确定？')) return; await act('settings/rotate_key',{},'已更换'); refresh(true); }
-async function saveSet(keys){ const b={}; keys.forEach(k=>b[k]=val('g_'+k)===1?true:val('g_'+k)===0?false:val('g_'+k)); await act('settings',b,'已保存'); refresh(true); }
+function copyCmd(){ const t=$('#icmd').textContent; (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast(tr("已复制"),'okk')).catch(()=>{ const r=document.createRange(); r.selectNode($('#icmd')); getSelection().removeAllRanges(); getSelection().addRange(r); toast(tr("请按 Ctrl+C 复制")); }); }
+async function rotateKey(){ if(!confirm(tr("更换 Farm Key 后，所有矿机都会断开，需重新执行安装命令。确定？"))) return; await act('settings/rotate_key',{},tr("已更换")); refresh(true); }
+async function saveSet(keys){ const b={}; keys.forEach(k=>b[k]=val('g_'+k)===1?true:val('g_'+k)===0?false:val('g_'+k)); await act('settings',b,tr("已保存")); refresh(true); }
 async function saveEntrance(){
   const v=$('#g_entrance').value.trim().replace(/^\/+|\/+$/g,'');
   const url=location.origin+'/'+(v?v+'/':'');
-  if(!confirm(v?`保存后面板地址变为：\n${url}\n\n请先收藏这个地址，旧地址将无法访问。确定？`:'确定关闭安全入口？面板将可以从根地址访问。')) return;
-  await act('settings',{entrance:v},'已保存，正在跳转…'); setTimeout(()=>location.href=url, 800);
+  if(!confirm(v?tr("保存后面板地址变为：\n{0}\n\n请先收藏这个地址，旧地址将无法访问。确定？", [url]):tr("确定关闭安全入口？面板将可以从根地址访问。"))) return;
+  await act('settings',{entrance:v},tr("已保存，正在跳转…")); setTimeout(()=>location.href=url, 800);
 }
 async function changePw(){
   const pw=$('#g_pw').value;
-  if(pw.length<12||pw.length>128) return toast('新密码需为 12～128 位','err');
-  const j=await act('settings',{new_password:pw,current_password:$('#g_current_pw').value},'密码已修改，请重新登录');
+  if(pw.length<12||pw.length>128) return toast(tr("新密码需为 12～128 位"),'err');
+  const j=await act('settings',{new_password:pw,current_password:$('#g_current_pw').value},tr("密码已修改，请重新登录"));
   if(j.relogin){ $('#main').innerHTML=''; S.st=null; S.farm=null; closeRig(); showLogin(); }
 }
 
 /* ---------------------------------------------------------- 启动 */
+$$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.tab===S.tab));
 refresh(true);
 setInterval(()=>{ if(!document.hidden && !$('#login').classList.contains('on')) refresh(false); }, 8000);
 setInterval(()=>{ if(S.tab==='events' && !document.hidden) loadEvents(); }, 15000);

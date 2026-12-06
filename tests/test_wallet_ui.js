@@ -7,6 +7,7 @@ const fields = {
   '#walletAmount': {value:'1.00000001'},
 };
 const sandbox = {
+  tr:(key,values=[])=>key.replace(/\{(\d+)\}/g,(m,i)=>i<values.length?String(values[i]):m), UI_LOCALE:"zh-CN", uiMessage:value=>value,
   document: {addEventListener(){},hidden:false}, setInterval(){},clearTimeout(){},
   location:{origin:'https://miner.example.com'}, S:{tab:'wallet'},
   supportsPasskeys:()=>true, $:selector=>fields[selector], $$:()=>[],
