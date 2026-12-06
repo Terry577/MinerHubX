@@ -1,0 +1,40 @@
+.gpu-controls{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin-bottom:14px}
+.gpu-controls label{display:grid;gap:6px;min-width:130px;flex:1;font-size:12px;color:var(--muted)}
+.gpu-controls .gpu-search{flex:2;min-width:240px}
+.gpu-controls input,.gpu-controls select{color:var(--text);min-height:38px}
+.gpu-controls>.btn{min-height:38px;min-width:94px}
+.gpu-summary{display:flex;flex-wrap:wrap;gap:8px 24px;color:var(--muted);font-size:13px}
+.gpu-summary b{color:var(--text);font-variant-numeric:tabular-nums}
+.gpu-help{font-size:12px;margin:10px 0 16px;line-height:1.8}
+.gpu-table table{min-width:1040px}
+.gpu-table td{padding:12px 10px;white-space:nowrap}
+.gpu-table td small{display:block;font-size:11px;margin-top:3px}
+.gpu-table .gpu-model{display:flex;gap:10px;align-items:center;min-height:70px;white-space:normal;min-width:190px}
+.gpu-model strong{font-weight:600;display:block;overflow-wrap:anywhere}
+.gpu-rank{color:var(--muted);font-size:12px;min-width:22px;flex:none}
+.gpu-table .gpu-owner{max-width:230px;white-space:normal;overflow-wrap:anywhere}
+.gpu-rig-link{background:none;border:0;padding:0;color:var(--text);cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.gpu-rig-link:hover{color:var(--accent);text-decoration:underline}
+.gpu-hash{color:var(--accent2);font-weight:600}
+.gpu-sort{background:none;color:inherit;border:0;padding:0;cursor:pointer;font:inherit;white-space:nowrap}
+.gpu-sort.active,.gpu-sort:hover{color:var(--accent2)}
+.gpu-sort span{margin-left:4px}
+.gpu-offline .gpu-model,.gpu-offline .gpu-owner{color:var(--muted)}
+@media(max-width:700px){
+  .gpu-controls{gap:12px 10px;padding:14px}
+  .gpu-controls label{min-width:0;flex-basis:calc(50% - 10px)}
+  .gpu-controls .gpu-search{min-width:0;flex-basis:100%}
+  .gpu-controls>.btn{flex:1;min-width:0}
+  .gpu-summary{gap:5px 14px;font-size:12px}
+  .gpu-table{border:0;border-radius:0;overflow:visible;background:none}
+  .gpu-table table{display:block;min-width:0}
+  .gpu-table thead{display:none}
+  .gpu-table tbody{display:grid;gap:12px}
+  .gpu-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+  .gpu-table td{display:block;min-width:0;border:0;padding:0;white-space:normal;overflow-wrap:anywhere;font-size:13px}
+  .gpu-table td::before{content:attr(data-label);display:block;color:var(--muted);font-size:11px;font-weight:400;margin-bottom:3px}
+  .gpu-table .gpu-model{grid-column:1/-1;min-width:0;min-height:0;display:flex;font-size:15px}
+  .gpu-table .gpu-model::before{display:none}
+  .gpu-table .gpu-owner{grid-column:1/-1;max-width:none;border-bottom:1px solid var(--line);padding-bottom:12px}
+  .gpu-table tr:hover td{background:none}
+}

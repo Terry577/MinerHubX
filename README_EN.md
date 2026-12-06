@@ -2,7 +2,7 @@
 
 A self-hosted NVIDIA mining-farm dashboard with rig management and a temporary PRL wallet.
 
-**Current version: 1.3.0** · [中文](README.md) · [MIT License](LICENSE)
+**Current version: 1.3.1** · [中文](README.md) · [MIT License](LICENSE)
 
 Run the dashboard on your Linux host or VPS. Agents connect from the rigs; manage them from a desktop or phone, with light and dark themes. No Docker or separate database server is required.
 
@@ -25,6 +25,7 @@ Run the dashboard on your Linux host or VPS. Agents connect from the rigs; manag
 | Area | Current features |
 |---|---|
 | Monitoring | Online status, rig/GPU hashrate, temperature, fans, GPU power, clocks, shares and miner uptime |
+| GPU list | All reported GPUs ranked by hashrate, name, power or efficiency in either direction; search and algorithm/online filters |
 | History | Farm hashrate and total GPU power over 6 hours, 24 hours, 3 days or 7 days; hashrate is grouped by algorithm |
 | Flight sheets | Algorithms, pools, wallets and launch arguments; SRBMiner-MULTI, LDMiner and WildRig Multi |
 | Rig operations | Per-GPU overclock settings, batch start/stop, miner/system restart, shutdown, logs and remote terminal |
@@ -181,6 +182,7 @@ The destination must be another wallet on the same PRL network. Check exchange d
 
 ## Daily management
 
+- **GPU list:** open the GPU List tab to see every reported GPU, including those on offline rigs. Click the name, hashrate, power or efficiency header, or use the sorting controls, to change the ranking and direction. Sorting controls also work on phones. Search models, rig names, IP addresses or GPU indices; filter by algorithm or rig availability, and click a rig name to open its details. Efficiency is per-GPU hashrate divided by GPU power; higher is better within the same algorithm. Offline/missing measurements appear as `—` and sort last. Stopped miners do not rank using stale hashrates. Only a dashboard update is required; existing agents remain compatible.
 - **Theme and mobile UI:** switch light/dark themes from the login page or header. The browser remembers your selection; phone users can expand GPU details.
 - **Overclocking:** core/memory locks and offsets, power limits and fan settings depend on the miner, GPU and driver. Do not copy settings blindly between GPU models.
 - **Scheduling:** mining start/stop, miner restart, reboot, shutdown and wake tasks use the dashboard time zone. RTC needs motherboard support; WOL needs compatible NIC/BIOS/network settings. An online agent on the same LAN can relay a remote WOL request.

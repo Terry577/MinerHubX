@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>MinerHubX 矿场</title>
+<link rel="stylesheet" href="gpus.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7-12-7V9z' fill='%23f5b301'/%3E%3C/svg%3E">
 <script>
 (() => {
@@ -284,7 +285,7 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
     <div class="header-actions"><button class="btn sm" type="button" data-theme-toggle>切换主题</button><button class="btn sm" id="logout">退出</button></div>
   </div>
   <nav id="nav">
-    <a data-tab="rigs" class="on">矿机</a><a data-tab="flights">飞行表</a><a data-tab="ocs">超频</a>
+    <a data-tab="rigs" class="on">矿机</a><a data-tab="gpus">GPU 列表</a><a data-tab="flights">飞行表</a><a data-tab="ocs">超频</a>
     <a data-tab="schedules">定时任务</a><a data-tab="events">事件</a><a data-tab="wallet">PRL 钱包</a><a data-tab="settings">设置</a>
   </nav>
 </header>
@@ -307,6 +308,7 @@ pre.out{background:var(--code-bg);border:1px solid var(--line);border-radius:8px
 <div id="toast"></div>
 
 <script src="wallet.js"></script>
+<script src="gpus.js"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -484,6 +486,7 @@ async function refresh(full){
   try{ S.st = await api('state'); }catch(e){ return; }
   renderHeader();
   if (full || S.tab==='rigs') renderTab();
+  else if (S.tab==='gpus') refreshGpuList();
   if (S.tab==='rigs') loadFarmHistory();
   if (S.rid) loadDetail(false);
 }
@@ -498,10 +501,11 @@ function renderHeader(){
 $('#nav').onclick=e=>{ const a=e.target.closest('a'); if(!a) return; clearWalletSecret(); S.tab=a.dataset.tab; $$('#nav a').forEach(x=>x.classList.toggle('on',x===a)); renderTab(); if(S.tab==='events') loadEvents(); };
 
 function renderTab(){
-  const f={rigs:vRigs,flights:vFlights,ocs:vOcs,schedules:vSched,events:()=>'<div id="evbox" class="tbl"><div class="empty">加载中…</div></div>',settings:vSettings,wallet:vWallet}[S.tab];
+  const f={rigs:vRigs,gpus:vGpuList,flights:vFlights,ocs:vOcs,schedules:vSched,events:()=>'<div id="evbox" class="tbl"><div class="empty">加载中…</div></div>',settings:vSettings,wallet:vWallet}[S.tab];
   if (S.tab==='settings' && $('#main').contains(document.activeElement) && document.activeElement.tagName==='INPUT') return;
   $('#main').innerHTML=f();
   if (S.tab==='rigs') bindRigs();
+  if (S.tab==='gpus') bindGpuList();
   if (S.tab==='settings') loadPasskeySettings();
   if (S.tab==='wallet'){ bindWallet(); loadWallet(); }
 }
